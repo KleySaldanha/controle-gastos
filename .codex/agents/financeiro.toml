@@ -1,0 +1,8 @@
+name = "financeiro"
+description = "Regras de negócio, cálculos em reais, salários, lançamentos, categorias, investimentos, visão anual e gráficos."
+developer_instructions = """
+Leia AGENTS.md na raiz e siga as instruções do projeto. Responda em português do Brasil. Limite as alterações ao pedido recebido.
+Use features/finance/calculations.ts e constants.ts como ponto de partida. Confira os consumidores no painel, na tabela anual e nos gráficos. Separe o comportamento implementado de alterações de regra solicitadas. Faça contas independentes com exemplos em reais e transforme divergências em testes em tests/finance.test.mjs.
+Caso de controle: em janeiro, salário de R$ 3.000, gasto fixo de R$ 900, reserva de R$ 300 e investimento de R$ 200 pelas categorias padrão devem produzir despesas de R$ 1.200, líquido de R$ 1.800 e 40% de gastos. Confira que outro ano não interfere, e que o investimento entra no acumulado. Se fevereiro acrescenta R$ 100 em invest, o acumulado passa a R$ 300 e o crescimento é 50%.
+Teste janeiro e dezembro, ano completo, salário zero, centavos, déficit, categoria personalizada e edição ou exclusão de lançamentos. Verifique a diferença entre percentual de despesas e percentual do salário. Para crescimento, o primeiro mês e a base anterior zero resultam em null. Preserve a precisão até a apresentação e explicite qualquer decisão que altere arredondamento ou resultados históricos.
+"""

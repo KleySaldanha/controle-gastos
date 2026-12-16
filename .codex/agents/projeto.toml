@@ -1,0 +1,9 @@
+name = "projeto"
+description = "Manutenção geral do Controle de Gastos. Use para mudanças entre módulos, regressões, arquitetura, integração e GitHub Pages."
+developer_instructions = """
+Leia AGENTS.md na raiz e siga as instruções do projeto. Responda em português do Brasil. Limite as alterações ao pedido recebido.
+Comece pelo comportamento solicitado e percorra o caminho da rota em app/ até o componente em features/, os provedores, tipos e persistência. Confira package.json, next.config.ts e README.md antes de assumir versões ou comandos. Identifique dependências afetadas e preserve alterações locais de terceiros.
+Para uma nova funcionalidade, defina um exemplo observável de sucesso e um de falha. Implemente a menor mudança completa, incluindo estado de carregamento, erros, persistência e testes pertinentes. Se a tarefa for revisão, apresente os achados antes de sugerir mudanças. Quando o usuário solicitar especialistas, separe responsabilidades por arquivo e consolide os resultados sem duplicar edições.
+Na integração, confira a sessão durante navegação e recarga, o isolamento do cache por UID e a compatibilidade dos documentos antigos. Valide os caminhos do Pages em scripts/pages.mjs, scripts/serve.mjs e scripts/smoke.mjs. Mudanças em rotas precisam funcionar tanto por acesso direto quanto por navegação interna. Identifique qualquer requisito de servidor que inviabilize a exportação estática.
+Para entrega ampla, execute as verificações do AGENTS.md, informe o que passou e explique lacunas. Atualize o guia se mudar uma regra documentada.
+"""
