@@ -1,116 +1,23 @@
-# 💰 Controle de Gastos
+# Controle de Gastos
 
-Aplicação web para gestão financeira pessoal com autenticação de usuários. Permite registrar lançamentos por categoria, acompanhar o orçamento mensal, visualizar gráficos de evolução ao longo do ano e gerenciar categorias personalizadas por usuário.
+Next.js 16 com exportação estática, TypeScript, Tailwind CSS, TanStack Query, ECharts e Firebase Authentication/Firestore. O site usa o caminho /controle-gastos/ do GitHub Pages. O navegador acessa o Firebase diretamente.
 
-🔗 **[Acesse o app](https://kleysaldanha.github.io/controle-gastos/)**
+## Executar
 
----
+Use Node.js 24. Execute npm ci e npm run dev. Acesse http://localhost:3000/controle-gastos/. Para testar a versão estática, execute npm run build e npm start. Abra http://127.0.0.1:3000/controle-gastos/.
 
-## Funcionalidades
+As seis variáveis NEXT_PUBLIC_FIREBASE_* são identificadores públicos do app Web e são incorporadas no build. O arquivo lib/firebase/client.ts mantém os valores originais como padrão para o GitHub Actions, onde o .env local não existe. Para outro projeto, configure todas as variáveis antes do build. Nunca inclua uma chave privada ou credencial de serviço no site.
 
-**Dashboard**
-- Barra de distribuição do salário por categoria
-- Cards de resumo em destaque: Salário líquido, Total gastos, Líquido e % Gastos
-- Cards secundários por categoria: Gastos Fixos, Gastos Variáveis, Reserva Financeira, Objetivos e Investimentos
-- Cards de categorias com percentual sobre o total de gastos e subcategorias detalhadas
+## Antes de publicar
 
-**Lançamentos**
-- Registro por categoria e subcategoria com descrição e valor
-- FAB com acesso rápido a novo lançamento ou definição de salário
+1. Confira os perfis em users/{uid} no console do Firestore. Revise quais contas possuem role igual a admin, especialmente se as regras antigas permitiam modificar o próprio perfil. O primeiro administrador deve ser definido por alguém autorizado no console. O perfil deve ter nome, email e active igual a true.
+2. Publique firestore.rules no projeto correto pelo console ou pela CLI com firebase deploy --only firestore:rules --project controle-gastos-48fba. O workflow do Pages não altera o Firebase. As regras são essenciais para impedir a alteração do próprio papel e proteger data/{uid}. Mantenha o login por e-mail/senha habilitado e confira o domínio kleysaldanha.github.io no Authentication.
+3. Em Settings → Pages, selecione GitHub Actions. A branch main publica out/ após lint, tipos, testes, build e validação de rotas. Pull requests apenas validam. A publicação pode também ser iniciada manualmente na main.
 
-**Visão anual**
-- Tabela comparativa mês a mês por categoria e subcategoria
+Os perfis usam role (admin ou user) e active. O administrador pode listar, renomear, promover, desativar e reativar outras contas e solicitar e-mail de redefinição. Somente o titular ativo acessa seus dados financeiros. A desativação bloqueia os dados pelas regras e encerra a sessão no aplicativo. Ela não revoga tokens do Authentication nem altera custom claims. Essas operações exigem um ambiente confiável.
 
-**Gráficos**
-- Distribuição mensal por categoria (pizza)
-- Evolução anual por categoria (linha)
-- Gastos vs salário mês a mês (barras)
-- Líquido mensal — sobra ou déficit (barras)
-- Evolução acumulada dos investimentos com percentual de crescimento (linha dupla)
+## Testar
 
-**Autenticação e usuários**
-- Login e cadastro com e-mail e senha via Firebase Authentication
-- Perfis de acesso: Administrador e Usuário
-- Dados financeiros isolados por usuário no Firestore
-- Página de perfil: alterar nome e senha
-- Painel administrativo: listar usuários, alterar perfil de acesso, ativar/desativar contas e enviar redefinição de senha
+Execute npm run lint, npm run typecheck, npm test, npm run build e node scripts/smoke.mjs. O último comando confere a pasta out/ sob o prefixo real e testa os links antigos.
 
-**Categorias**
-- Gerenciamento completo de categorias e subcategorias por usuário
-- Criar, editar (nome, cor, tipo) e excluir categorias
-- Adicionar, renomear e excluir subcategorias
-- Renomear subcategoria atualiza automaticamente todos os lançamentos vinculados
-- Categorias isoladas por usuário e persistidas no Firestore
-
-## Tecnologias
-
-| Tecnologia | Uso |
-|---|---|
-| HTML5 / CSS3 | Interface e estilização |
-| JavaScript (ES Modules) | Lógica da aplicação |
-| [Firebase Authentication](https://firebase.google.com/products/auth) | Autenticação de usuários |
-| [Cloud Firestore](https://firebase.google.com/products/firestore) | Banco de dados por usuário |
-| [ApexCharts](https://apexcharts.com/) | Gráficos |
-| [Vite 5](https://vitejs.dev/) | Bundler e servidor de desenvolvimento |
-| GitHub Actions | CI/CD para deploy automático |
-| GitHub Pages | Hospedagem |
-
-## Estrutura do projeto
-
-```
-controle-gastos/
-├── css/
-│   └── styles.css        # Design tokens e componentes
-├── js/
-│   ├── firebase.js       # Inicialização do Firebase
-│   ├── auth.js           # Autenticação e gerenciamento de usuários
-│   ├── config.js         # Categorias, meses e constantes
-│   ├── state.js          # Estado global e persistência (Firestore)
-│   ├── finance.js        # Cálculos financeiros (funções puras)
-│   ├── render.js         # Dashboard e tabela anual
-│   ├── charts.js         # Gráficos ApexCharts
-│   ├── modals.js         # Modais de lançamento, salário e subcategoria
-│   ├── app.js            # Entry point e navegação
-│   ├── login.js          # Lógica da tela de login
-│   ├── register.js       # Lógica da tela de cadastro
-│   ├── profile.js        # Lógica da página de perfil
-│   ├── admin.js          # Lógica do painel administrativo
-│   └── categories.js     # Lógica do gerenciamento de categorias
-├── index.html            # App principal
-├── login.html            # Tela de login
-├── register.html         # Tela de cadastro
-├── profile.html          # Página de perfil do usuário
-├── admin.html            # Painel administrativo
-├── categories.html       # Gerenciamento de categorias
-├── firestore.rules       # Regras de segurança do Firestore
-├── vite.config.js
-└── package.json
-```
-
-## Desenvolvimento local
-
-**Pré-requisito:** [Node.js](https://nodejs.org/) (versão 18+)
-
-```bash
-# Instalar dependências
-npm install
-
-# Iniciar servidor de desenvolvimento
-npm run dev
-
-# Gerar build de produção
-npm run build
-```
-
-## Deploy
-
-O deploy é feito automaticamente via GitHub Actions a cada push na branch `main`. O build é gerado com `npm run build` e publicado no GitHub Pages.
-
-## Configuração do Firebase
-
-Para rodar em outro ambiente, crie um projeto no [Firebase Console](https://console.firebase.google.com) e:
-
-1. Ative **Authentication** com o provedor e-mail/senha
-2. Ative o **Firestore Database**
-3. Publique as regras do arquivo `firestore.rules` em **Firestore → Regras**
-4. Substitua as credenciais em `js/firebase.js` pelas do seu projeto
+Com Java 22 e Firebase CLI, execute firebase emulators:exec --project demo-controle-gastos --only auth,firestore "node scripts/check-emulators.mjs" para testar permissões com dados fictícios. Para usar o navegador com os emuladores, defina NEXT_PUBLIC_FIREBASE_PROJECT_ID como demo-controle-gastos e NEXT_PUBLIC_FIREBASE_API_KEY como demo-key apenas no processo de build de teste. Use 127.0.0.1 e as portas definidas em firebase.json. Gere novamente o build com as configurações originais antes da publicação.

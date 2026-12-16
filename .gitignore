@@ -1,2 +1,17 @@
 node_modules/
+.next/
 dist/
+.env*.local
+
+
+*.log
+.env*
+!.env.example
+.firebase/
+*.tsbuildinfo
+.legacy-vite/
+out/
+.validation/
+.firebase-emulators/
+next-env.d.ts
+/.*/settings.local.json
