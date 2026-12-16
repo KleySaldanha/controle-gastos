@@ -1,6 +1,5 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -9,14 +8,24 @@ import { AnnualTable } from '@/features/annual/annual-table';
 import { useAuth } from '@/features/auth/auth-provider';
 import { DEFAULT_CATEGORIES, MONTHS } from '@/features/finance/constants';
 import { categoryTotal, currency, expenseTotal, filteredEntries, percentage, salaryAt } from '@/features/finance/calculations';
-import { loadFinance, saveFinance } from '@/features/finance/finance-repository';
-import type { Entry, FinanceDocument } from '@/types/domain';
+import { useFinance } from '@/features/finance/use-finance';
+import type { Entry } from '@/types/domain';
 
 type EntryDraft = { id?: number; catId: string; subcat: string; desc: string; value: string; month: string };
 
+// Preserva IDs numéricos sem depender do relógio compartilhado pelas abas.
+function newEntryId() {
+  const [high, low] = crypto.getRandomValues(new Uint32Array(2));
+  return (high & 0xfffff) * 2 ** 32 + low + 1;
+}
+
 export function DashboardClient() {
+  const { user } = useAuth();
+  return <FinanceScreen key={user?.uid} />;
+}
+
+function FinanceScreen() {
   const router = useRouter();
-  const queryClient = useQueryClient();
   const { user, profile, loading, logout } = useAuth();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -27,12 +36,8 @@ export function DashboardClient() {
   const [salaryScope, setSalaryScope] = useState<'month' | 'year'>('month');
   const [view, setView] = useState<'dashboard' | 'annual' | 'charts'>('dashboard');
 
-  const finance = useQuery({ queryKey: ['finance', user?.uid], queryFn: () => loadFinance(user!.uid), enabled: Boolean(user) });
-  const persist = useMutation({
-    mutationFn: (next: FinanceDocument) => saveFinance(user!.uid, next),
-    onSuccess: (next) => queryClient.setQueryData(['finance', user?.uid], next),
-  });
-
+  const finance = useFinance(user?.uid);
+  const { persist } = finance;
   useEffect(() => { if (!loading && !user) router.replace('/login'); }, [loading, router, user]);
   useEffect(() => { if (profile?.active === false) void logout().then(() => router.replace('/login')); }, [logout, profile?.active, router]);
 
@@ -44,35 +49,45 @@ export function DashboardClient() {
   const liquid = salary - expenses;
   const years = Array.from(new Set([now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1, ...data.entries.map((entry) => entry.year)])).sort((a, b) => a - b);
 
-  if (user && finance.isError) return <main role="alert">Falha ao carregar os dados. <button onClick={() => finance.refetch()}>Tentar novamente</button></main>;
-  if (finance.isPending || loading || !user || profile?.active === false) return <main className="grid min-h-screen place-items-center">Carregando...</main>;
+  if (user && finance.failed) return <main role="alert">Falha ao carregar os dados. <button onClick={() => finance.retry()}>Tentar novamente</button></main>;
+  if (!finance.data || loading || !user || profile?.active === false) return <main className="grid min-h-screen place-items-center">Carregando...</main>;
 
   const emptyDraft = (month: number, catId = categories.find(c => c.subcats.length)?.id ?? ''): EntryDraft => ({ catId, subcat: categories.find(c => c.id === catId)?.subcats[0] ?? '', desc: '', value: '', month: String(month) });
-  function openSalary() { setSalaryValue(String(salaryAt(data.salary, year, month === -1 ? now.getMonth() : month) || '')); setSalaryScope('month'); setSalaryOpen(true); }
+  function openSalary() { finance.begin(); setSalaryValue(String(salaryAt(data.salary, year, month === -1 ? now.getMonth() : month) || '')); setSalaryScope('month'); setSalaryOpen(true); }
   function saveSalary(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); const value = Number(salaryValue);
     if (!Number.isFinite(value) || value < 0) return;
     const months = salaryScope === 'year' ? MONTHS.map((_, index) => index) : [month === -1 ? now.getMonth() : month];
-    const nextSalary = { ...data.salary, [String(year)]: { ...(data.salary[String(year)] ?? {}) } };
-    months.forEach((index) => { nextSalary[String(year)][String(index)] = value; });
-    persist.mutate({ ...data, salary: nextSalary }); setSalaryOpen(false);
+    persist.mutate({ kind: 'salary', year, months, before: data.salary[year] ?? {}, value });
+    finance.end();
+    setSalaryOpen(false);
   }
   function saveEntry(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!draft) return;
     const value = Number(draft.value); const entryMonth = Number(draft.month);
     if (!Number.isFinite(value) || value <= 0 || !draft.catId || !draft.subcat) return;
-    const entry: Entry = { id: draft.id ?? Date.now(), year, month: entryMonth, catId: draft.catId, subcat: draft.subcat, desc: draft.desc.trim(), value };
-    const nextEntries = draft.id ? data.entries.map((current) => current.id === draft.id ? entry : current) : [...data.entries, entry];
-    persist.mutate({ ...data, entries: nextEntries }); setDraft(null);
+    const entry: Entry = { id: draft.id ?? newEntryId(), year, month: entryMonth, catId: draft.catId, subcat: draft.subcat, desc: draft.desc.trim(), value };
+    const before = data.entries.find(current => current.id === draft.id);
+    if (draft.id !== undefined && !before) return;
+    persist.mutate(before ? { kind: 'edit', before, entry } : { kind: 'add', entry });
+    finance.end();
+    setDraft(null);
   }
-  function deleteEntry(id: number) { if (window.confirm('Excluir este lançamento?')) persist.mutate({ ...data, entries: data.entries.filter((entry) => entry.id !== id) }); }
+  function deleteEntry(id: number) {
+    const before = data.entries.find(entry => entry.id === id);
+    if (before && window.confirm('Excluir este lançamento?')) persist.mutate({ kind: 'delete', before });
+  }
+  function openEntry(entry: EntryDraft) {
+    finance.begin();
+    setDraft(entry);
+  }
 
-  return <main inert={persist.isPending} className="mx-auto max-w-7xl p-4 sm:p-6">{persist.isError && <p role="alert">Não foi possível salvar. Tente novamente.</p>}
+  return <main inert={persist.isPending} className="mx-auto max-w-7xl p-4 sm:p-6">{persist.isError && <p role="alert">{finance.message}</p>}
     <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
       <div><h1 className="text-2xl font-bold">Olá, {profile?.name || user.email}</h1><p className="text-sm text-[var(--muted)]">Controle financeiro pessoal</p></div>
       <div className="flex flex-wrap gap-2"><Link href="/perfil" className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Perfil</Link><Link href="/categorias" className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Categorias</Link>{profile?.role === 'admin' && <Link href="/admin" className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Usuários</Link>}<button onClick={openSalary} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Definir salário</button><button onClick={() => void logout().then(() => router.replace('/login'))} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Sair</button></div>
     </header>
-    <section className="mt-5 flex flex-wrap gap-3"><select aria-label="Mês" value={month} onChange={(event) => setMonth(Number(event.target.value))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm"><option value={-1}>Todos os meses</option>{MONTHS.map((name, index) => <option key={name} value={index}>{name}</option>)}</select><select aria-label="Ano" value={year} onChange={(event) => setYear(Number(event.target.value))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm">{years.map((value) => <option key={value} value={value}>{value}</option>)}</select><div className="flex rounded-lg border border-[var(--border)] bg-white p-1">{([['dashboard', 'Painel'], ['annual', 'Anual'], ['charts', 'Gráficos']] as const).map(([key, label]) => <button key={key} onClick={() => setView(key)} className={`rounded px-3 py-1 text-sm ${view === key ? 'bg-slate-100 font-semibold' : ''}`}>{label}</button>)}</div>{view === 'dashboard' && <button onClick={() => setDraft(emptyDraft(month === -1 ? now.getMonth() : month))} className="ml-auto rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white">+ Novo lançamento</button>}</section>
+    <section className="mt-5 flex flex-wrap gap-3"><select aria-label="Mês" value={month} onChange={(event) => setMonth(Number(event.target.value))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm"><option value={-1}>Todos os meses</option>{MONTHS.map((name, index) => <option key={name} value={index}>{name}</option>)}</select><select aria-label="Ano" value={year} onChange={(event) => setYear(Number(event.target.value))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm">{years.map((value) => <option key={value} value={value}>{value}</option>)}</select><div className="flex rounded-lg border border-[var(--border)] bg-white p-1">{([['dashboard', 'Painel'], ['annual', 'Anual'], ['charts', 'Gráficos']] as const).map(([key, label]) => <button key={key} onClick={() => setView(key)} className={`rounded px-3 py-1 text-sm ${view === key ? 'bg-slate-100 font-semibold' : ''}`}>{label}</button>)}</div>{view === 'dashboard' && <button onClick={() => openEntry(emptyDraft(month === -1 ? now.getMonth() : month))} className="ml-auto rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white">+ Novo lançamento</button>}</section>
     {view === 'dashboard' && <><section className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Metric label={month === -1 ? 'Salário anual' : 'Salário líquido'} value={currency(salary)} /><Metric label="Total gastos" value={currency(expenses)} /><Metric label="Líquido" value={currency(Math.abs(liquid))} negative={liquid < 0} prefix={liquid < 0 ? '-' : ''} /><Metric label="% gastos" value={`${percentage(expenses, salary).toFixed(1)}%`} /></section>
 
     {salary > 0 && <section className="mt-5">
@@ -84,11 +99,11 @@ export function DashboardClient() {
         })}
       </div>
     </section>}
-    <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{categories.map((category) => <CategoryCard key={category.id} category={category} entries={entries} totalExpenses={expenses} salary={salary} onNew={() => setDraft(emptyDraft(month === -1 ? now.getMonth() : month, category.id))} onEdit={(entry) => setDraft({ ...entry, value: String(entry.value), month: String(entry.month) })} onDelete={deleteEntry} />)}</section></>}
+    <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{categories.map((category) => <CategoryCard key={category.id} category={category} entries={entries} totalExpenses={expenses} salary={salary} onNew={() => openEntry(emptyDraft(month === -1 ? now.getMonth() : month, category.id))} onEdit={(entry) => openEntry({ ...entry, value: String(entry.value), month: String(entry.month) })} onDelete={deleteEntry} />)}</section></>}
     {view === 'annual' && <AnnualTable data={data} categories={categories} year={year} />}
     {view === 'charts' && <FinanceCharts data={data} categories={categories} year={year} month={month} />}
-    {draft && <EntryDialog draft={draft} categories={categories} onChange={setDraft} onClose={() => setDraft(null)} onSave={saveEntry} pending={persist.isPending} />}
-    {salaryOpen && <SalaryDialog value={salaryValue} scope={salaryScope} onValue={setSalaryValue} onScope={setSalaryScope} onClose={() => setSalaryOpen(false)} onSave={saveSalary} pending={persist.isPending} />}
+    {draft && <EntryDialog draft={draft} categories={categories} onChange={setDraft} onClose={() => { finance.end(); setDraft(null); }} onSave={saveEntry} pending={persist.isPending} />}
+    {salaryOpen && <SalaryDialog value={salaryValue} scope={salaryScope} onValue={setSalaryValue} onScope={setSalaryScope} onClose={() => { finance.end(); setSalaryOpen(false); }} onSave={saveSalary} pending={persist.isPending} />}
   </main>;
 }
 

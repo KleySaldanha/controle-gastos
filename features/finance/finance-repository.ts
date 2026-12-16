@@ -1,15 +1,23 @@
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, onSnapshot, runTransaction, type DocumentData } from 'firebase/firestore';
 import { db } from '@/lib/firebase/client';
 import type { FinanceDocument } from '@/types/domain';
+import { DEFAULT_CATEGORIES } from './constants';
+import { applyChange, type FinanceChange } from './finance-changes';
 
-export async function loadFinance(uid: string): Promise<FinanceDocument> {
-  const snapshot = await getDoc(doc(db, 'data', uid));
-  if (!snapshot.exists()) return { entries: [], salary: {} };
-  const raw = snapshot.data() as Partial<FinanceDocument>;
-  return { entries: raw.entries ?? [], salary: raw.salary ?? {}, ...(raw.categories ? { categories: raw.categories } : {}) };
+function normalize(raw: DocumentData = {}): FinanceDocument {
+  return { entries: raw.entries ?? [], salary: raw.salary ?? {},
+    ...(raw.categories ? { categories: raw.categories } : {}) };
 }
 
-export async function saveFinance(uid: string, data: FinanceDocument) {
-  await setDoc(doc(db, 'data', uid), data, { mergeFields: Object.keys(data) });
-  return data;
+export function watchFinance(uid: string, receive: (data: FinanceDocument) => void, fail: () => void) {
+  return onSnapshot(doc(db, 'data', uid), snapshot => receive(normalize(snapshot.data())), fail);
+}
+
+export function saveFinance(uid: string, change: FinanceChange) {
+  const ref = doc(db, 'data', uid);
+  return runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(ref);
+    const patch = applyChange(normalize(snapshot.data()), change, DEFAULT_CATEGORIES);
+    transaction.set(ref, patch, { mergeFields: Object.keys(patch) });
+  });
 }
