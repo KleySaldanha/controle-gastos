@@ -33,6 +33,7 @@ function sameCategories(a: Category[], b: Category[]) {
         c.color === other.color &&
         c.bg === other.bg &&
         c.isExpense === other.isExpense &&
+        c.defaultDeposit === other.defaultDeposit &&
         c.subcats.length === other.subcats.length &&
         c.subcats.every((s, j) => s === other.subcats[j])
       );

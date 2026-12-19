@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { Actions, Dialog } from '@/features/ui/controls';
-import { DEFAULT_CATEGORIES, MONTHS } from '@/features/finance/constants';
+import { DEFAULT_CATEGORIES, MONTHS, defaultsToDeposit } from '@/features/finance/constants';
 import { currency } from '@/features/finance/calculations';
 import { FinanceConflict, type FinanceChange } from '@/features/finance/finance-changes';
 import type { useFinance } from '@/features/finance/use-finance';
@@ -40,8 +40,9 @@ export function Editors({
   const [cat, setCat] = useState(
     item?.catId ?? (editor.kind === 'add' ? editor.cat : undefined) ?? available[0]?.id ?? '',
   );
-  const [movement, setMovement] = useState<Movement | ''>(
-    item?.movement ?? (editor.kind === 'add' ? editor.movement : undefined) ?? '',
+  // Somente novos lançamentos sem um tipo escolhido seguem a categoria.
+  const [chosenMovement, setMovement] = useState<Movement | '' | undefined>(
+    editor.kind === 'add' ? editor.movement : (item?.movement ?? ''),
   );
   const [asset, setAsset] = useState(item?.asset ?? (editor.kind === 'add' ? editor.asset : undefined) ?? '');
   const [scope, setScope] = useState('month');
@@ -53,6 +54,7 @@ export function Editors({
   const [sub, setSub] = useState(item?.subcat ?? available.find((c) => c.id === cat)?.subcats[0] ?? '');
   const [period, setPeriod] = useState(item?.month ?? month);
   const selected = available.find((c) => c.id === cat);
+  const movement = chosenMovement ?? (defaultsToDeposit(selected) ? 'deposit' : '');
   const busy = persist.isPending;
   const conflict = persist.error instanceof FinanceConflict;
   const current = latest?.entries.find((e) => e.id === item?.id);
@@ -197,7 +199,7 @@ export function Editors({
                   ))}
                 </select>
               </label>
-              {!movement && ['reserve', 'goals', 'invest'].includes(cat) && (
+              {!movement && defaultsToDeposit(selected) && (
                 <button type="button" className="subtle" onClick={() => setMovement('deposit')}>
                   Marcar como aplicação
                 </button>

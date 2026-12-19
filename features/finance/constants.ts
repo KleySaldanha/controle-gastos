@@ -2,6 +2,11 @@ import type { Category } from '@/types/domain';
 
 export const MONTHS = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
+// Documentos anteriores à preferência mantêm o padrão pelo ID, mesmo após renomear.
+export function defaultsToDeposit(category?: Category) {
+  return category?.defaultDeposit ?? ['reserve', 'goals', 'invest'].includes(category?.id ?? '');
+}
+
 export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'fixed', name: 'Gastos Fixos', color: '#534AB7', bg: '#EEEDFE', isExpense: true, subcats: ['Energia', 'Internet Móvel', 'Internet Fibra', 'Plano de Saúde', 'IPVA', 'Alimentação'] },
   { id: 'variable', name: 'Gastos Variáveis', color: '#D85A30', bg: '#FAECE7', isExpense: true, subcats: ['Cartão', 'Lazer', 'Férias', 'Gastos Pessoais'] },

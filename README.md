@@ -33,3 +33,5 @@ O mesmo nome agrega movimentações de categorias diferentes.
 - Registre resgates como valores positivos. Para resgatar mais que o saldo estimado por causa de rendimentos, registre primeiro o fechamento do mês e depois o resgate.
 - Informe o saldo final do extrato após todas as movimentações de cada mês. Edite o fechamento para corrigir o valor. O rendimento apurado inclui toda variação desde o último saldo informado, inclusive perdas. O total anual agrega os rendimentos nos meses em que foram apurados.
 - Apenas aplicações entram nos totais das categorias. A configuração de despesa continua valendo para cada categoria. Os lançamentos antigos ficam fora da carteira até receberem um tipo de investimento.
+
+Em Categorias, marque **Considerar como aplicação por padrão** para iniciar novos lançamentos como aplicações. Reserva Financeira, Objetivos e Investimentos começam com essa opção ativa, inclusive para contas existentes. A escolha é independente de incluir a categoria nas despesas. Você pode selecionar Lançamento comum para uma exceção. Alterar o padrão preserva o histórico e os tipos escolhidos na carteira.

@@ -2,7 +2,7 @@
 import { useState, type FormEvent } from 'react';
 import { ArrowUp, ArrowDown, Plus, ChevronDown, Trash2, Pencil, Search } from 'lucide-react';
 import { useFinance } from '@/features/finance/use-finance';
-import { DEFAULT_CATEGORIES } from '@/features/finance/constants';
+import { DEFAULT_CATEGORIES, defaultsToDeposit } from '@/features/finance/constants';
 import type { Category } from '@/types/domain';
 import { Shell, Loading, useGuard } from '@/features/ui/shell';
 import { CategoryIcon, Dialog, Actions } from '@/features/ui/controls';
@@ -108,6 +108,7 @@ function Manager({ uid }: { uid: string }) {
       color,
       bg,
       isExpense: form.has('expense'),
+      defaultDeposit: form.has('defaultDeposit'),
       subcats: cat?.subcats ?? [],
     };
     save(cat ? replace(result) : [...cats, result]);
@@ -203,7 +204,8 @@ function Manager({ uid }: { uid: string }) {
                     <span className="grow">
                       {c.name}
                       <small>
-                        {c.isExpense ? 'Despesa' : 'Fora das despesas'} · {count(c)} lanç. ·{' '}
+                        {c.isExpense ? 'Despesa' : 'Fora das despesas'}
+                        {defaultsToDeposit(c) && ' · Aplicação por padrão'} · {count(c)} lanç. ·{' '}
                         {c.subcats.length} subcategorias
                       </small>
                     </span>
@@ -277,13 +279,20 @@ function Manager({ uid }: { uid: string }) {
                         <input type="color" name="color" defaultValue={task.cat?.color ?? '#157f66'} />
                       </label>
                       <label className="row">
-                        <input
-                          type="checkbox"
-                          name="expense"
-                          defaultChecked={task.cat?.isExpense ?? true}
-                        />
+                        <input type="checkbox" name="expense" defaultChecked={task.cat?.isExpense ?? true} />
                         Incluir no total de despesas
                       </label>
+                      <label className="row">
+                        <input
+                          type="checkbox"
+                          name="defaultDeposit"
+                          defaultChecked={defaultsToDeposit(task.cat)}
+                        />
+                        Considerar como aplicação por padrão
+                      </label>
+                      <p className="hint">
+                        Novos lançamentos começam como aplicação. Você pode alterar o tipo antes de salvar.
+                      </p>
                       {!task.cat && (
                         <p className="hint">
                           Após salvar, adicione uma subcategoria para registrar lançamentos.
