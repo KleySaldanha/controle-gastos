@@ -28,11 +28,27 @@ export function useFinance(uid: string | undefined) {
 
   return {
     data: original ?? data,
+    latest: data,
+    rebase: () => {
+      persist.reset();
+      setOriginal(data);
+    },
     failed,
-    retry: () => { setData(undefined); setOriginal(undefined); setFailed(false); setAttempt(n => n + 1); },
-    begin: () => { persist.reset(); setOriginal(data); },
+    retry: () => {
+      setData(undefined);
+      setOriginal(undefined);
+      setFailed(false);
+      setAttempt((n) => n + 1);
+    },
+    begin: () => {
+      persist.reset();
+      setOriginal(data);
+    },
     end: () => setOriginal(undefined),
     persist,
-    message: persist.error instanceof FinanceConflict ? persist.error.message : 'Não foi possível salvar. Confira a conexão e tente novamente.',
+    message:
+      persist.error instanceof FinanceConflict
+        ? persist.error.message
+        : 'Não foi possível salvar. Confira a conexão e tente novamente.',
   };
 }

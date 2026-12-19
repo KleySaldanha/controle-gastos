@@ -1,44 +1,317 @@
 'use client';
-
-import Link from 'next/link';
-import { FormEvent, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/features/auth/auth-provider';
-import { DEFAULT_CATEGORIES } from '@/features/finance/constants';
+import { useState, type FormEvent } from 'react';
+import { ArrowUp, ArrowDown, Plus, ChevronDown, Trash2, Pencil, Search } from 'lucide-react';
 import { useFinance } from '@/features/finance/use-finance';
+import { DEFAULT_CATEGORIES } from '@/features/finance/constants';
 import type { Category } from '@/types/domain';
+import { Shell, Loading, useGuard } from '@/features/ui/shell';
+import { CategoryIcon, Dialog, Actions } from '@/features/ui/controls';
+import { FinanceConflict } from '@/features/finance/finance-changes';
 
-type CategoryDraft = Pick<Category, 'name' | 'color' | 'isExpense'>;
-const blankCategory: CategoryDraft = { name: '', color: '#534AB7', isExpense: true };
-
+type Task = { type: 'category' | 'sub' | 'remove'; cat?: Category; sub?: string };
+function moved<T>(items: T[], i: number, delta: number) {
+  const result = [...items];
+  const [item] = result.splice(i, 1);
+  result.splice(i + delta, 0, item);
+  return result;
+}
 export function CategoriesClient() {
-  const { user } = useAuth();
-  return <FinanceScreen key={user?.uid} />;
+  const { user, loading } = useGuard();
+  return !user || loading ? <Loading /> : <Manager key={user.uid} uid={user.uid} />;
 }
-
-function FinanceScreen() {
-  const router = useRouter(); const { user, loading } = useAuth();
-  const [editing, setEditing] = useState<{ index?: number; value: CategoryDraft } | null>(null);
-  const finance = useFinance(user?.uid);
-  const { persist } = finance;
-  useEffect(() => { if (!loading && !user) router.replace('/login'); }, [loading, router, user]);
-  if (user && finance.failed) return <main role="alert">Falha ao carregar os dados. <button onClick={() => finance.retry()}>Tentar novamente</button></main>;
-  if (!finance.data || loading || !user) return <main className="grid min-h-screen place-items-center">Carregando...</main>;
-  const data = finance.data ?? { entries: [], salary: {} }; const categories = data.categories ?? DEFAULT_CATEGORIES;
-  const startEditing = (draft: NonNullable<typeof editing>) => { finance.begin(); setEditing(draft); };
-  const saveCategories = (next: Category[]) => persist.mutate({ kind: 'categories', before: categories, categories: next });
-  const entryCount = (categoryId: string, subcat?: string) => data.entries.filter((entry) => entry.catId === categoryId && (subcat === undefined || entry.subcat === subcat)).length;
-  const move = (from: number, direction: number) => { const to = from + direction; if (to < 0 || to >= categories.length) return; const next = [...categories]; [next[from], next[to]] = [next[to], next[from]]; saveCategories(next); };
-  const saveCategory = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!editing?.value.name.trim()) return; const value = editing.value; const bg = tint(value.color); if (editing.index === undefined) saveCategories([...categories, { id: `cat_${Date.now()}`, ...value, name: value.name.trim(), bg, subcats: [] }]); else saveCategories(categories.map((category, index) => index === editing.index ? { ...category, ...value, name: value.name.trim(), bg } : category)); finance.end(); setEditing(null); };
-  const deleteCategory = (index: number) => { const category = categories[index]; if (entryCount(category.id)) return; if (window.confirm(`Excluir a categoria “${category.name}”?`)) saveCategories(categories.filter((_, current) => current !== index)); };
-  const addSubcategory = (categoryIndex: number, form: HTMLFormElement) => { const value = String(new FormData(form).get('subcat') ?? '').trim(); if (!value || categories[categoryIndex].subcats.includes(value)) return; saveCategories(categories.map((category, index) => index === categoryIndex ? { ...category, subcats: [...category.subcats, value] } : category)); form.reset(); };
-  const renameSubcategory = (categoryIndex: number, subcatIndex: number) => { const category = categories[categoryIndex]; const oldName = category.subcats[subcatIndex]; const nextName = window.prompt('Novo nome da subcategoria:', oldName)?.trim(); if (!nextName || category.subcats.includes(nextName)) return; const nextCategories = categories.map((current, index) => index === categoryIndex ? { ...current, subcats: current.subcats.map((subcat, subIndex) => subIndex === subcatIndex ? nextName : subcat) } : current); persist.mutate({ kind: 'categories', before: categories, categories: nextCategories, rename: { catId: category.id, from: oldName, to: nextName } }); };
-  const deleteSubcategory = (categoryIndex: number, subcatIndex: number) => { const category = categories[categoryIndex]; const subcat = category.subcats[subcatIndex]; if (entryCount(category.id, subcat)) return; if (window.confirm(`Excluir “${subcat}”?`)) saveCategories(categories.map((current, index) => index === categoryIndex ? { ...current, subcats: current.subcats.filter((_, subIndex) => subIndex !== subcatIndex) } : current)); };
-  const moveSubcategory = (categoryIndex: number, subcatIndex: number, direction: number) => { const category = categories[categoryIndex]; const to = subcatIndex + direction; if (to < 0 || to >= category.subcats.length) return; const subcats = [...category.subcats]; [subcats[subcatIndex], subcats[to]] = [subcats[to], subcats[subcatIndex]]; saveCategories(categories.map((current, index) => index === categoryIndex ? { ...current, subcats } : current)); };
-
-  return <main inert={persist.isPending} className="mx-auto max-w-4xl p-4 sm:p-6">{persist.isError && <p role="alert">{finance.message}</p>}<header className="flex items-center justify-between border-b border-[var(--border)] pb-5"><div><Link href="/dashboard" className="text-sm text-[var(--muted)]">← Voltar ao painel</Link><h1 className="mt-2 text-2xl font-bold">Categorias</h1><p className="text-sm text-[var(--muted)]">Gerencie suas categorias e subcategorias.</p></div><button onClick={() => startEditing({ value: blankCategory })} className="rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white">+ Nova categoria</button></header><section className="mt-6 space-y-4">{categories.map((category, categoryIndex) => <article key={category.id} className="rounded-xl border border-[var(--border)] bg-white"><div className="flex flex-wrap items-center gap-3 border-b border-[var(--border)] p-4"><span className="h-4 w-4 rounded-full" style={{ backgroundColor: category.color }} /><div className="min-w-40 flex-1"><h2 className="font-semibold">{category.name}</h2><p className="text-xs text-[var(--muted)]">{category.isExpense ? 'Despesa' : 'Não entra no total de gastos'} · {entryCount(category.id)} lançamento(s)</p></div><div className="flex gap-2"><SmallButton disabled={categoryIndex === 0} onClick={() => move(categoryIndex, -1)}>↑</SmallButton><SmallButton disabled={categoryIndex === categories.length - 1} onClick={() => move(categoryIndex, 1)}>↓</SmallButton><SmallButton onClick={() => startEditing({ index: categoryIndex, value: { name: category.name, color: category.color, isExpense: category.isExpense } })}>Editar</SmallButton><SmallButton disabled={Boolean(entryCount(category.id))} danger onClick={() => deleteCategory(categoryIndex)}>Excluir</SmallButton></div></div><div className="p-4"><p className="text-xs font-semibold uppercase tracking-wide text-[var(--muted)]">Subcategorias</p><div className="mt-2 divide-y divide-[var(--border)]">{category.subcats.map((subcat, subcatIndex) => { const count = entryCount(category.id, subcat); return <div key={subcat} className="flex items-center gap-2 py-2 text-sm"><span className="min-w-0 flex-1 truncate">{subcat}{count > 0 && <span className="ml-2 text-xs text-[var(--muted)]">{count} lanç.</span>}</span><SmallButton disabled={subcatIndex === 0} onClick={() => moveSubcategory(categoryIndex, subcatIndex, -1)}>↑</SmallButton><SmallButton disabled={subcatIndex === category.subcats.length - 1} onClick={() => moveSubcategory(categoryIndex, subcatIndex, 1)}>↓</SmallButton><SmallButton onClick={() => renameSubcategory(categoryIndex, subcatIndex)}>Renomear</SmallButton><SmallButton disabled={Boolean(count)} danger onClick={() => deleteSubcategory(categoryIndex, subcatIndex)}>×</SmallButton></div>; })}</div><form onSubmit={(event) => { event.preventDefault(); addSubcategory(categoryIndex, event.currentTarget); }} className="mt-4 flex gap-2"><input name="subcat" required placeholder="Nova subcategoria" className="min-w-0 flex-1 rounded-lg border border-[var(--border)] p-2 text-sm" /><button disabled={persist.isPending} className="rounded-lg border border-[var(--border)] px-3 text-sm">Adicionar</button></form></div></article>)}</section>{editing && <CategoryDialog editing={editing} onChange={(value) => setEditing({ ...editing, value })} onClose={() => { finance.end(); setEditing(null); }} onSave={saveCategory} pending={persist.isPending} />}</main>;
+function Manager({ uid }: { uid: string }) {
+  const f = useFinance(uid);
+  const { data, persist } = f;
+  const [task, setTask] = useState<Task>();
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState('');
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [name, setName] = useState('');
+  if (f.failed)
+    return (
+      <main role="alert">
+        Falha ao carregar categorias. <button onClick={f.retry}>Tentar novamente</button>
+      </main>
+    );
+  if (!data) return <Loading />;
+  const cats = data.categories ?? DEFAULT_CATEGORIES;
+  const count = (cat: Category, sub?: string) =>
+    data.entries.filter((e) => e.catId === cat.id && (!sub || e.subcat === sub)).length;
+  const query = filter.trim().toLocaleLowerCase('pt-BR');
+  const matches = (c: Category) =>
+    [c.name, ...c.subcats].some((s) => s.toLocaleLowerCase('pt-BR').includes(query));
+  const busy = persist.isPending;
+  function start(t: Task) {
+    f.begin();
+    setError('');
+    setName(t.type === 'category' ? (t.cat?.name ?? '') : (t.sub ?? ''));
+    setTask(t);
+  }
+  function close() {
+    f.end();
+    persist.reset();
+    setTask(undefined);
+  }
+  function save(categories: Category[], rename?: { catId: string; from: string; to: string }) {
+    if (!busy)
+      persist.mutate(
+        { kind: 'categories', before: cats, categories, rename },
+        {
+          onSuccess: () => {
+            if (task) close();
+          },
+        },
+      );
+  }
+  const replace = (cat: Category) => cats.map((c) => (c.id === cat.id ? cat : c));
+  function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!task || busy) return;
+    const { cat, sub, type } = task;
+    if (type === 'remove' && cat) {
+      if (count(cat, sub)) return setError('Mova ou exclua os lançamentos vinculados primeiro.');
+      return save(
+        sub
+          ? replace({ ...cat, subcats: cat.subcats.filter((s) => s !== sub) })
+          : cats.filter((c) => c.id !== cat.id),
+      );
+    }
+    const next = name.trim();
+    if (!next) return setError('Informe um nome.');
+    if (type === 'sub' && cat) {
+      if (cat.subcats.some((s) => s !== sub && s.toLocaleLowerCase() === next.toLocaleLowerCase()))
+        return setError('Já existe uma subcategoria com esse nome.');
+      return save(
+        replace({
+          ...cat,
+          subcats: sub ? cat.subcats.map((s) => (s === sub ? next : s)) : [...cat.subcats, next],
+        }),
+        sub ? { catId: cat.id, from: sub, to: next } : undefined,
+      );
+    }
+    if (cats.some((c) => c.id !== cat?.id && c.name.toLocaleLowerCase() === next.toLocaleLowerCase()))
+      return setError('Já existe uma categoria com esse nome.');
+    const form = new FormData(e.currentTarget);
+    const color = String(form.get('color'));
+    const bg =
+      '#' +
+      [1, 3, 5]
+        .map((i) =>
+          Math.round(parseInt(color.slice(i, i + 2), 16) * 0.18 + 255 * 0.82)
+            .toString(16)
+            .padStart(2, '0'),
+        )
+        .join('');
+    const result = {
+      id: cat?.id ?? 'cat_' + crypto.randomUUID(),
+      name: next,
+      color,
+      bg,
+      isExpense: form.has('expense'),
+      subcats: cat?.subcats ?? [],
+    };
+    save(cat ? replace(result) : [...cats, result]);
+  }
+  function controls(c: Category, i: number, sub?: string) {
+    const n = count(c, sub);
+    const label = sub ?? c.name;
+    const move = (delta: number) =>
+      save(sub ? replace({ ...c, subcats: moved(c.subcats, i, delta) }) : moved(cats, i, delta));
+    return (
+      <div className="row controls">
+        <button
+          className="icon"
+          disabled={busy || i === 0 || !!query}
+          onClick={() => move(-1)}
+          aria-label={'Mover ' + label + ' para cima'}
+        >
+          <ArrowUp />
+        </button>
+        <button
+          className="icon"
+          disabled={busy || i === (sub ? c.subcats : cats).length - 1 || !!query}
+          onClick={() => move(1)}
+          aria-label={'Mover ' + label + ' para baixo'}
+        >
+          <ArrowDown />
+        </button>
+        <button
+          className="icon"
+          disabled={busy}
+          title={sub ? 'Renomear' : 'Editar'}
+          aria-label={'Editar ' + label}
+          onClick={() => start({ type: sub ? 'sub' : 'category', cat: c, sub })}
+        >
+          <Pencil />
+        </button>
+        <button
+          className="icon remove"
+          disabled={busy || n > 0}
+          title={n ? 'Existem lançamentos vinculados' : 'Excluir'}
+          aria-label={'Excluir ' + label}
+          onClick={() => start({ type: 'remove', cat: c, sub })}
+        >
+          <Trash2 />
+        </button>
+      </div>
+    );
+  }
+  const removing = task?.type === 'remove';
+  return (
+    <Shell
+      active="categorias"
+      title="Categorias"
+      tools={
+        <button className="primary" disabled={busy} onClick={() => start({ type: 'category' })}>
+          <Plus />
+          Nova categoria
+        </button>
+      }
+    >
+      <section className="card manager">
+        <label className="search">
+          <Search />
+          <input
+            type="search"
+            aria-label="Pesquisar categorias"
+            placeholder="Buscar categoria ou item"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </label>
+        <p className="hint">
+          Para excluir um item, mova ou exclua seus lançamentos primeiro.{' '}
+          {query && 'Limpe a busca para reordenar.'}
+        </p>
+        {!task && persist.isError && <p role="alert">{f.message}</p>}
+        {!cats.some(matches) && <p>Nenhuma categoria encontrada.</p>}
+        {cats.map((c, i) => {
+          const show = expanded.includes(c.id) || !!query;
+          return (
+            matches(c) && (
+              <article className="manage-row" key={c.id}>
+                <div className="manage-head">
+                  <button
+                    className="expand"
+                    aria-expanded={show}
+                    onClick={() => {
+                      if (query) setFilter('');
+                      setExpanded(show ? expanded.filter((id) => id !== c.id) : [...expanded, c.id]);
+                    }}
+                  >
+                    <CategoryIcon {...c} />
+                    <span className="grow">
+                      {c.name}
+                      <small>
+                        {c.isExpense ? 'Despesa' : 'Fora das despesas'} · {count(c)} lanç. ·{' '}
+                        {c.subcats.length} subcategorias
+                      </small>
+                    </span>
+                    <ChevronDown />
+                  </button>
+                  {controls(c, i)}
+                </div>
+                {show && (
+                  <div className="subcats">
+                    {c.subcats.map((s, j) => (
+                      <div className="line" key={s}>
+                        <span className="grow">
+                          {s}
+                          <small>{count(c, s)} lanç.</small>
+                        </span>
+                        {controls(c, j, s)}
+                      </div>
+                    ))}
+                    <button
+                      className="text-link"
+                      disabled={busy}
+                      onClick={() => start({ type: 'sub', cat: c })}
+                    >
+                      <Plus />
+                      Adicionar subcategoria
+                    </button>
+                  </div>
+                )}
+              </article>
+            )
+          );
+        })}
+      </section>
+      {task && (
+        <Dialog
+          title={
+            removing
+              ? 'Confirmar exclusão'
+              : task.type === 'category'
+                ? task.cat
+                  ? 'Editar categoria'
+                  : 'Nova categoria'
+                : task.sub
+                  ? 'Renomear subcategoria'
+                  : 'Nova subcategoria'
+          }
+          busy={busy}
+          close={close}
+        >
+          <form onSubmit={submit}>
+            <div className="fields">
+              {removing ? (
+                <p>Excluir “{task.sub ?? task.cat?.name}”? A alteração vale para todos os anos.</p>
+              ) : (
+                <>
+                  <label>
+                    Nome
+                    <input
+                      required
+                      value={name}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        setError('');
+                      }}
+                    />
+                  </label>
+                  {task.type === 'category' ? (
+                    <>
+                      <label>
+                        Cor
+                        <input type="color" name="color" defaultValue={task.cat?.color ?? '#157f66'} />
+                      </label>
+                      <label className="row">
+                        <input
+                          type="checkbox"
+                          name="expense"
+                          defaultChecked={task.cat?.isExpense ?? true}
+                        />
+                        Incluir no total de despesas
+                      </label>
+                      {!task.cat && (
+                        <p className="hint">
+                          Após salvar, adicione uma subcategoria para registrar lançamentos.
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    task.sub && (
+                      <p>
+                        O novo nome será aplicado a {count(task.cat!, task.sub)} lançamentos em todo o
+                        histórico.
+                      </p>
+                    )
+                  )}
+                </>
+              )}
+              {(error || persist.isError) && <p role="alert">{error || f.message}</p>}
+            </div>
+            <Actions
+              close={close}
+              busy={busy}
+              danger={removing}
+              disabled={persist.error instanceof FinanceConflict}
+              label={removing ? 'Excluir' : 'Salvar'}
+            />
+          </form>
+        </Dialog>
+      )}
+    </Shell>
+  );
 }
-
-function SmallButton({ children, onClick, disabled, danger }: { children: React.ReactNode; onClick: () => void; disabled?: boolean; danger?: boolean }) { return <button disabled={disabled} onClick={onClick} className={`rounded border border-[var(--border)] px-2 py-1 text-xs disabled:cursor-not-allowed disabled:opacity-40 ${danger ? 'text-red-700' : ''}`}>{children}</button>; }
-function CategoryDialog({ editing, onChange, onClose, onSave, pending }: { editing: { index?: number; value: CategoryDraft }; onChange: (value: CategoryDraft) => void; onClose: () => void; onSave: (event: FormEvent<HTMLFormElement>) => void; pending: boolean }) { const value = editing.value; return <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><form onSubmit={onSave} className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl"><h2 className="text-lg font-bold">{editing.index === undefined ? 'Nova categoria' : 'Editar categoria'}</h2><label className="mt-4 block text-sm font-medium">Nome<input value={value.name} onChange={(event) => onChange({ ...value, name: event.target.value })} required className="mt-1 w-full rounded-lg border border-[var(--border)] p-2" /></label><label className="mt-4 block text-sm font-medium">Cor<input value={value.color} onChange={(event) => onChange({ ...value, color: event.target.value })} type="color" className="mt-1 block h-10 w-16" /></label><label className="mt-4 flex items-center gap-2 text-sm"><input checked={value.isExpense} onChange={(event) => onChange({ ...value, isExpense: event.target.checked })} type="checkbox" /> É uma despesa</label><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Cancelar</button><button disabled={pending} className="rounded-lg bg-[var(--brand)] px-3 py-2 text-sm font-semibold text-white">Salvar</button></div></form></div>; }
-function tint(hex: string) { const r = parseInt(hex.slice(1, 3), 16); const g = parseInt(hex.slice(3, 5), 16); const b = parseInt(hex.slice(5, 7), 16); const mix = (value: number) => Math.round(value * .18 + 255 * .82).toString(16).padStart(2, '0'); return `#${mix(r)}${mix(g)}${mix(b)}`; }

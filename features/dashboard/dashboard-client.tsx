@@ -1,123 +1,522 @@
 'use client';
-
-import { FormEvent, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useSyncExternalStore, useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
-import { FinanceCharts } from '@/features/charts/finance-charts';
-import { AnnualTable } from '@/features/annual/annual-table';
-import { useAuth } from '@/features/auth/auth-provider';
-import { DEFAULT_CATEGORIES, MONTHS } from '@/features/finance/constants';
-import { categoryTotal, currency, expenseTotal, filteredEntries, percentage, salaryAt } from '@/features/finance/calculations';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  ArrowRight,
+  CalendarDays,
+  ChevronDown,
+  ChevronRight,
+  Plus,
+  Wallet,
+  TriangleAlert,
+  Pencil,
+  Trash2,
+  EyeOff,
+  Percent,
+  ArrowLeftRight,
+  Search,
+  ReceiptText,
+} from 'lucide-react';
 import { useFinance } from '@/features/finance/use-finance';
-import type { Entry } from '@/types/domain';
+import { DEFAULT_CATEGORIES, MONTHS } from '@/features/finance/constants';
+import {
+  filteredEntries,
+  categoryTotal,
+  salaryAt,
+  expenseTotal,
+  currency,
+  percentLabel,
+} from '@/features/finance/calculations';
+import { Shell, useGuard, Loading } from '@/features/ui/shell';
+import { CategoryIcon, usePreference, Dialog } from '@/features/ui/controls';
+import { AnnualTable } from '@/features/annual/annual-table';
+import { FinanceCharts } from '@/features/charts/finance-charts';
+import { Editors, type Editor } from './editors';
+import type { Category, Entry } from '@/types/domain';
 
-type EntryDraft = { id?: number; catId: string; subcat: string; desc: string; value: string; month: string };
-
-// Preserva IDs numéricos sem depender do relógio compartilhado pelas abas.
-function newEntryId() {
-  const [high, low] = crypto.getRandomValues(new Uint32Array(2));
-  return (high & 0xfffff) * 2 ** 32 + low + 1;
+function subscribe(fn: () => void) {
+  window.addEventListener('hashchange', fn);
+  return () => window.removeEventListener('hashchange', fn);
 }
-
 export function DashboardClient() {
-  const { user } = useAuth();
-  return <FinanceScreen key={user?.uid} />;
+  const { user, loading } = useGuard();
+  return loading || !user ? <Loading /> : <Screen key={user.uid} uid={user.uid} />;
 }
-
-function FinanceScreen() {
-  const router = useRouter();
-  const { user, profile, loading, logout } = useAuth();
+function Screen({ uid }: { uid: string }) {
+  const hash = useSyncExternalStore(
+    subscribe,
+    () => location.hash,
+    () => '',
+  );
+  const view = hash === '#anual' ? 'anual' : hash === '#graficos' ? 'graficos' : 'painel';
+  const finance = useFinance(uid);
+  const { data } = finance;
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState(-1);
-  const [draft, setDraft] = useState<EntryDraft | null>(null);
-  const [salaryOpen, setSalaryOpen] = useState(false);
-  const [salaryValue, setSalaryValue] = useState('');
-  const [salaryScope, setSalaryScope] = useState<'month' | 'year'>('month');
-  const [view, setView] = useState<'dashboard' | 'annual' | 'charts'>('dashboard');
-
-  const finance = useFinance(user?.uid);
-  const { persist } = finance;
-  useEffect(() => { if (!loading && !user) router.replace('/login'); }, [loading, router, user]);
-  useEffect(() => { if (profile?.active === false) void logout().then(() => router.replace('/login')); }, [logout, profile?.active, router]);
-
-  const data = finance.data ?? { entries: [], salary: {} };
-  const categories = data.categories ?? DEFAULT_CATEGORIES;
-  const entries = useMemo(() => filteredEntries(data.entries, year, month), [data.entries, month, year]);
-  const salary = salaryAt(data.salary, year, month);
-  const expenses = expenseTotal(entries, categories);
-  const liquid = salary - expenses;
-  const years = Array.from(new Set([now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1, ...data.entries.map((entry) => entry.year)])).sort((a, b) => a - b);
-
-  if (user && finance.failed) return <main role="alert">Falha ao carregar os dados. <button onClick={() => finance.retry()}>Tentar novamente</button></main>;
-  if (!finance.data || loading || !user || profile?.active === false) return <main className="grid min-h-screen place-items-center">Carregando...</main>;
-
-  const emptyDraft = (month: number, catId = categories.find(c => c.subcats.length)?.id ?? ''): EntryDraft => ({ catId, subcat: categories.find(c => c.id === catId)?.subcats[0] ?? '', desc: '', value: '', month: String(month) });
-  function openSalary() { finance.begin(); setSalaryValue(String(salaryAt(data.salary, year, month === -1 ? now.getMonth() : month) || '')); setSalaryScope('month'); setSalaryOpen(true); }
-  function saveSalary(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); const value = Number(salaryValue);
-    if (!Number.isFinite(value) || value < 0) return;
-    const months = salaryScope === 'year' ? MONTHS.map((_, index) => index) : [month === -1 ? now.getMonth() : month];
-    persist.mutate({ kind: 'salary', year, months, before: data.salary[year] ?? {}, value });
-    finance.end();
-    setSalaryOpen(false);
-  }
-  function saveEntry(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (!draft) return;
-    const value = Number(draft.value); const entryMonth = Number(draft.month);
-    if (!Number.isFinite(value) || value <= 0 || !draft.catId || !draft.subcat) return;
-    const entry: Entry = { id: draft.id ?? newEntryId(), year, month: entryMonth, catId: draft.catId, subcat: draft.subcat, desc: draft.desc.trim(), value };
-    const before = data.entries.find(current => current.id === draft.id);
-    if (draft.id !== undefined && !before) return;
-    persist.mutate(before ? { kind: 'edit', before, entry } : { kind: 'add', entry });
-    finance.end();
-    setDraft(null);
-  }
-  function deleteEntry(id: number) {
-    const before = data.entries.find(entry => entry.id === id);
-    if (before && window.confirm('Excluir este lançamento?')) persist.mutate({ kind: 'delete', before });
-  }
-  function openEntry(entry: EntryDraft) {
+  const [month, setMonth] = useState(now.getMonth());
+  const [compare, setCompare] = useState<number>();
+  const [editor, setEditor] = useState<Editor>();
+  const [all, setAll] = useState(false);
+  const [query, setQuery] = useState('');
+  const [hidden, toggle] = usePreference('private');
+  const [ask, setAsk] = useState<Editor>();
+  const [status, setStatus] = useState('');
+  function open(action: Editor) {
+    if (hidden) {
+      setAsk(action);
+      return;
+    }
     finance.begin();
-    setDraft(entry);
+    setStatus('');
+    setEditor(action);
   }
-
-  return <main inert={persist.isPending} className="mx-auto max-w-7xl p-4 sm:p-6">{persist.isError && <p role="alert">{finance.message}</p>}
-    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--border)] pb-5">
-      <div><h1 className="text-2xl font-bold">Olá, {profile?.name || user.email}</h1><p className="text-sm text-[var(--muted)]">Controle financeiro pessoal</p></div>
-      <div className="flex flex-wrap gap-2"><Link href="/perfil" className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Perfil</Link><Link href="/categorias" className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Categorias</Link>{profile?.role === 'admin' && <Link href="/admin" className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Usuários</Link>}<button onClick={openSalary} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Definir salário</button><button onClick={() => void logout().then(() => router.replace('/login'))} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Sair</button></div>
-    </header>
-    <section className="mt-5 flex flex-wrap gap-3"><select aria-label="Mês" value={month} onChange={(event) => setMonth(Number(event.target.value))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm"><option value={-1}>Todos os meses</option>{MONTHS.map((name, index) => <option key={name} value={index}>{name}</option>)}</select><select aria-label="Ano" value={year} onChange={(event) => setYear(Number(event.target.value))} className="rounded-lg border border-[var(--border)] bg-white px-3 py-2 text-sm">{years.map((value) => <option key={value} value={value}>{value}</option>)}</select><div className="flex rounded-lg border border-[var(--border)] bg-white p-1">{([['dashboard', 'Painel'], ['annual', 'Anual'], ['charts', 'Gráficos']] as const).map(([key, label]) => <button key={key} onClick={() => setView(key)} className={`rounded px-3 py-1 text-sm ${view === key ? 'bg-slate-100 font-semibold' : ''}`}>{label}</button>)}</div>{view === 'dashboard' && <button onClick={() => openEntry(emptyDraft(month === -1 ? now.getMonth() : month))} className="ml-auto rounded-lg bg-[var(--brand)] px-4 py-2 text-sm font-semibold text-white">+ Novo lançamento</button>}</section>
-    {view === 'dashboard' && <><section className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><Metric label={month === -1 ? 'Salário anual' : 'Salário líquido'} value={currency(salary)} /><Metric label="Total gastos" value={currency(expenses)} /><Metric label="Líquido" value={currency(Math.abs(liquid))} negative={liquid < 0} prefix={liquid < 0 ? '-' : ''} /><Metric label="% gastos" value={`${percentage(expenses, salary).toFixed(1)}%`} /></section>
-
-    {salary > 0 && <section className="mt-5">
-      <h2 className="mb-2 text-sm font-medium">Distribuição do salário</h2>
-      <div className="flex h-3 overflow-hidden rounded-full bg-slate-200">
-        {categories.map(category => {
-          const share = percentage(categoryTotal(entries, category.id), salary);
-          return <div key={category.id} title={category.name + ' · ' + share.toFixed(1) + '%'} style={{ width: share + '%', backgroundColor: category.color }} />;
-        })}
+  const create = () => open({ kind: 'add' });
+  useEffect(() => {
+    if (hash === '#novo' && data) {
+      const id = setTimeout(() => {
+        window.location.replace('#painel');
+        create();
+      }, 0);
+      return () => clearTimeout(id);
+    }
+  });
+  if (finance.failed)
+    return (
+      <main role="alert">
+        Falha ao carregar os dados. <button onClick={finance.retry}>Tentar novamente</button>
+      </main>
+    );
+  if (!data) return <Loading />;
+  const cats = data.categories ?? DEFAULT_CATEGORIES;
+  const entries = filteredEntries(data.entries, year, month);
+  const salary = salaryAt(data.salary, year, month);
+  const costs = expenseTotal(entries, cats);
+  const balance = salary - costs;
+  const years = Array.from(
+    new Set([
+      now.getFullYear() - 1,
+      now.getFullYear(),
+      now.getFullYear() + 1,
+      ...data.entries.map((e) => e.year),
+      ...Object.keys(data.salary).map(Number),
+    ]),
+  ).sort((a, b) => b - a);
+  const previous = month === -1 ? year - 1 : month === 0 ? year * 12 - 1 : year * 12 + month - 1;
+  const reference = compare ?? previous;
+  const refYear = month === -1 ? reference : Math.floor(reference / 12);
+  const refMonth = month === -1 ? -1 : reference % 12;
+  const old = expenseTotal(filteredEntries(data.entries, refYear, refMonth), cats);
+  const diff = costs - old;
+  const label = (m: number, y: number) => (m === -1 ? String(y) : MONTHS[m] + ' ' + y);
+  const money = (v: number) => (hidden ? '••••' : currency(v));
+  const period = (
+    <div className="period">
+      <CalendarDays />
+      {view !== 'anual' && (
+        <select
+          aria-label="Mês"
+          value={month}
+          onChange={(e) => {
+            setMonth(Number(e.target.value));
+            setCompare(undefined);
+            setAll(false);
+            setQuery('');
+          }}
+        >
+          <option value={-1}>Todos os meses</option>
+          {MONTHS.map((m, i) => (
+            <option key={m} value={i}>
+              {m}
+            </option>
+          ))}
+        </select>
+      )}
+      <select
+        aria-label="Ano"
+        value={year}
+        onChange={(e) => {
+          setYear(Number(e.target.value));
+          setCompare(undefined);
+        }}
+      >
+        {years.map((y) => (
+          <option key={y}>{y}</option>
+        ))}
+      </select>
+    </div>
+  );
+  const header = view === 'anual' ? 'Visão anual' : view === 'graficos' ? 'Gráficos' : 'Visão geral';
+  const salaryButton = (
+    <button className="subtle" onClick={() => open({ kind: 'salary' })}>
+      <Pencil />
+      {salary ? 'Editar salário' : 'Definir salário'}
+    </button>
+  );
+  const list = [...entries]
+    .reverse()
+    .filter(
+      (e) =>
+        !all ||
+        [e.desc, e.subcat, cats.find((c) => c.id === e.catId)?.name]
+          .join(' ')
+          .toLocaleLowerCase('pt-BR')
+          .includes(query.trim().toLocaleLowerCase('pt-BR')),
+    );
+  const renderEntry = (e: Entry) => (
+    <EntryRow
+      key={e.id}
+      entry={e}
+      cat={cats.find((c) => c.id === e.catId)}
+      amount={money(e.value)}
+      open={open}
+    />
+  );
+  const portions = cats.map((cat) => ({ cat, total: categoryTotal(entries, cat.id) }));
+  const allocated = portions.reduce((s, v) => s + v.total, 0);
+  const close = () => {
+    finance.end();
+    finance.persist.reset();
+    setEditor(undefined);
+  };
+  return (
+    <Shell active={view} title={header} tools={period} create={create}>
+      <span role="status" className="sr-only">
+        {status}
+      </span>
+      {view !== 'painel' && hidden ? (
+        <div className="card empty">
+          <EyeOff />
+          <h2>Valores ocultos</h2>
+          <button onClick={toggle}>Mostrar valores</button>
+        </div>
+      ) : view === 'anual' ? (
+        <AnnualTable data={data} categories={cats} year={year} />
+      ) : view === 'graficos' ? (
+        <FinanceCharts data={data} categories={cats} year={year} month={month} />
+      ) : (
+        <>
+          <section className="metrics" aria-label="Resumo financeiro">
+            <Metric hero icon={<Wallet />} label="Saldo disponível" value={money(balance)}>
+              <span>
+                {hidden ? 'Modo privativo' : balance < 0 ? 'Saldo negativo' : 'Salário menos despesas'}
+              </span>
+            </Metric>
+            <Metric
+              icon={<ArrowDownLeft />}
+              label={month < 0 ? 'Salário anual' : 'Salário líquido'}
+              value={money(salary)}
+            >
+              {salaryButton}
+            </Metric>
+            <Metric icon={<ArrowUpRight />} label="Despesas" value={money(costs)} tone="out">
+              <span>
+                {entries.filter((e) => cats.some((c) => c.id === e.catId && c.isExpense)).length}{' '}
+                lançamentos
+              </span>
+            </Metric>
+            <Metric
+              icon={<Percent />}
+              label="Salário utilizado"
+              value={hidden ? '••••' : salary ? percentLabel(costs, salary) : '—'}
+              tone={costs > salary ? 'usage exceeded' : 'usage'}
+            >
+              {!hidden && salary > 0 ? (
+                <progress
+                  value={Math.min(costs, salary)}
+                  max={salary}
+                  aria-label="Parcela do salário utilizada"
+                />
+              ) : (
+                <span>{hidden ? 'Modo privativo' : 'Informe o salário'}</span>
+              )}
+            </Metric>
+          </section>
+          {!hidden && balance < 0 && (
+            <div className="notice row">
+              <TriangleAlert />
+              {salary
+                ? 'Despesas acima do salário em ' + currency(-balance) + '.'
+                : 'Sem salário informado para o período. Registre sua renda para conferir o saldo.'}
+            </div>
+          )}
+          <a
+            className="mobile shortcut"
+            href="#recentes"
+            onClick={(e) => {
+              e.preventDefault();
+              document.getElementById('recentes')?.focus();
+            }}
+          >
+            Ir aos lançamentos <ArrowRight />
+          </a>
+          {!entries.length && (
+            <section className="card empty">
+              <ReceiptText />
+              <h2>Nenhum lançamento em {label(month, year)}</h2>
+              <p>
+                {data.entries.length
+                  ? 'Escolha outro período ou registre um gasto.'
+                  : 'Comece definindo seu salário e registrando o primeiro gasto.'}
+              </p>
+              <div className="row">
+                {!salary && salaryButton}
+                <button className="primary" onClick={create}>
+                  <Plus />
+                  Registrar primeiro gasto
+                </button>
+              </div>
+            </section>
+          )}
+          <div className="board">
+            <div className="stack">
+              <section className="card">
+                <div className="line">
+                  <h2>Por categoria</h2>
+                  <Link className="text-link" href="/categorias">
+                    Gerenciar
+                    <ChevronRight />
+                  </Link>
+                </div>
+                {!hidden && allocated > 0 && (
+                  <>
+                    <div className="line allocation">
+                      <span>Total alocado</span>
+                      <b>{currency(allocated)}</b>
+                    </div>
+                    <div className="segments" aria-hidden>
+                      {portions.map(({ cat, total }) => (
+                        <span
+                          key={cat.id}
+                          style={{
+                            width: (100 * total) / allocated + '%',
+                            backgroundColor: cat.id === 'invest' ? 'var(--blue)' : cat.color,
+                          }}
+                        />
+                      ))}
+                    </div>
+                    <p className="hint">Inclui investimentos e outras alocações fora das despesas.</p>
+                  </>
+                )}
+                {portions.map(({ cat, total }) => (
+                  <details className="category-row" key={cat.id}>
+                    <summary>
+                      <CategoryIcon {...cat} />
+                      <span className="grow">
+                        {cat.name}
+                        <small>
+                          {cat.isExpense
+                            ? hidden
+                              ? 'Despesa'
+                              : costs
+                                ? percentLabel(total, costs) + ' das despesas'
+                                : 'Sem despesas'
+                            : 'Fora das despesas'}
+                        </small>
+                      </span>
+                      <b>{money(total)}</b>
+                      <ChevronDown />
+                    </summary>
+                    {entries.filter((e) => e.catId === cat.id).map(renderEntry)}
+                    {cat.subcats.length ? (
+                      <button className="text-link" onClick={() => open({ kind: 'add', cat: cat.id })}>
+                        <Plus />
+                        Adicionar lançamento
+                      </button>
+                    ) : (
+                      <Link className="text-link" href="/categorias">
+                        Criar subcategoria
+                      </Link>
+                    )}
+                  </details>
+                ))}
+              </section>
+              {!hidden && (
+                <section className="card compare">
+                  <h2>
+                    <ArrowLeftRight /> Comparar despesas
+                  </h2>
+                  <label>
+                    Comparar {label(month, year)} com
+                    <select value={reference} onChange={(e) => setCompare(Number(e.target.value))}>
+                      {[...new Set([...years, year - 1])]
+                        .sort((a, b) => b - a)
+                        .flatMap((y) =>
+                          (month === -1 ? [-1] : MONTHS.map((_, i) => i))
+                            .filter((m) => y !== year || m !== month)
+                            .map((m) => (
+                              <option key={label(m, y)} value={m === -1 ? y : y * 12 + m}>
+                                {label(m, y)}
+                              </option>
+                            )),
+                        )}
+                    </select>
+                  </label>
+                  <div className="line">
+                    <span>{label(refMonth, refYear)}</span>
+                    <b>{currency(old)}</b>
+                  </div>
+                  <div className="line">
+                    <span>{label(month, year)}</span>
+                    <b>{currency(costs)}</b>
+                  </div>
+                  <p className={diff > 0 ? 'negative' : 'positive'}>
+                    {diff === 0
+                      ? 'Sem variação'
+                      : currency(Math.abs(diff)) +
+                        (diff > 0 ? ' a mais' : ' a menos') +
+                        (old ? ' (' + percentLabel(Math.abs(diff), old) + ')' : '')}
+                  </p>
+                </section>
+              )}
+            </div>
+            <section className="card recent" id="recentes" tabIndex={-1}>
+              <div className="line">
+                <h2>{all ? 'Lançamentos' : 'Mais recentes'}</h2>
+                <button
+                  className="text-link"
+                  onClick={() => {
+                    setAll(!all);
+                    setQuery('');
+                  }}
+                >
+                  {all ? 'Ver recentes' : 'Ver todos'}
+                  <ChevronRight />
+                </button>
+              </div>
+              {all && (
+                <label className="search">
+                  <Search />
+                  <input
+                    aria-label="Buscar lançamentos"
+                    placeholder="Buscar lançamento"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </label>
+              )}
+              {(all ? list : list.slice(0, 6)).map(renderEntry)}
+              {!list.length && (
+                <p className="hint">
+                  {query ? 'Nenhum resultado para essa busca.' : 'Seus lançamentos aparecerão aqui.'}
+                </p>
+              )}
+              <button className="add-row" onClick={create}>
+                <Plus />
+                Adicionar lançamento
+              </button>
+            </section>
+          </div>
+        </>
+      )}
+      {(ask || (editor && hidden)) && (
+        <Dialog
+          title="Mostrar valores para continuar?"
+          close={() => {
+            setAsk(undefined);
+            if (editor) close();
+          }}
+        >
+          <div className="fields">
+            <p>Para editar seus dados, saia do modo privativo.</p>
+            <button
+              className="primary"
+              onClick={() => {
+                toggle();
+                if (ask) {
+                  finance.begin();
+                  setEditor(ask);
+                  setAsk(undefined);
+                }
+              }}
+            >
+              Mostrar e continuar
+            </button>
+          </div>
+        </Dialog>
+      )}
+      {editor && !hidden && (
+        <Editors
+          finance={finance}
+          editor={editor}
+          month={month === -1 ? now.getMonth() : month}
+          year={year}
+          saved={() => {
+            setStatus(editor.kind === 'delete' ? 'Lançamento excluído.' : 'Alterações salvas.');
+            close();
+          }}
+          close={close}
+        />
+      )}
+    </Shell>
+  );
+}
+function Metric({
+  hero,
+  label,
+  value,
+  icon,
+  children,
+  tone = '',
+}: {
+  hero?: boolean;
+  label: string;
+  value: string;
+  icon: ReactNode;
+  children: ReactNode;
+  tone?: string;
+}) {
+  return (
+    <article className={'metric card ' + (hero ? 'hero' : tone)}>
+      <div className="row">
+        {icon}
+        {label}
       </div>
-    </section>}
-    <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">{categories.map((category) => <CategoryCard key={category.id} category={category} entries={entries} totalExpenses={expenses} salary={salary} onNew={() => openEntry(emptyDraft(month === -1 ? now.getMonth() : month, category.id))} onEdit={(entry) => openEntry({ ...entry, value: String(entry.value), month: String(entry.month) })} onDelete={deleteEntry} />)}</section></>}
-    {view === 'annual' && <AnnualTable data={data} categories={categories} year={year} />}
-    {view === 'charts' && <FinanceCharts data={data} categories={categories} year={year} month={month} />}
-    {draft && <EntryDialog draft={draft} categories={categories} onChange={setDraft} onClose={() => { finance.end(); setDraft(null); }} onSave={saveEntry} pending={persist.isPending} />}
-    {salaryOpen && <SalaryDialog value={salaryValue} scope={salaryScope} onValue={setSalaryValue} onScope={setSalaryScope} onClose={() => { finance.end(); setSalaryOpen(false); }} onSave={saveSalary} pending={persist.isPending} />}
-  </main>;
+      <strong>{value}</strong>
+      <div className="metric-note">{children}</div>
+    </article>
+  );
 }
-
-function Metric({ label, value, negative, prefix = '' }: { label: string; value: string; negative?: boolean; prefix?: string }) { return <article className="rounded-xl border border-[var(--border)] bg-white p-5"><p className="text-sm text-[var(--muted)]">{label}</p><strong className={`mt-2 block text-xl ${negative ? 'text-red-700' : ''}`}>{prefix}{value}</strong></article>; }
-
-function CategoryCard({ category, entries, totalExpenses, salary, onNew, onEdit, onDelete }: { category: typeof DEFAULT_CATEGORIES[number]; entries: Entry[]; totalExpenses: number; salary: number; onNew: () => void; onEdit: (entry: Entry) => void; onDelete: (id: number) => void }) {
-  const categoryEntries = entries.filter((entry) => entry.catId === category.id); const total = categoryTotal(entries, category.id);
-  return <article className="rounded-xl border border-[var(--border)] bg-white p-5"><div className="flex justify-between gap-2"><div><h2 className="font-semibold">{category.name}</h2>{category.isExpense && <p className="mt-1 text-xs text-[var(--muted)]">{percentage(total, totalExpenses).toFixed(1)}% dos gastos</p>}</div><strong style={{ color: category.color }}>{currency(total)}</strong></div><div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full" style={{ width: `${Math.min(percentage(total, salary), 100)}%`, backgroundColor: category.color }} /></div><div className="mt-4 space-y-2">{categoryEntries.length === 0 ? <p className="text-sm text-[var(--muted)]">Sem lançamentos no período.</p> : categoryEntries.map((entry) => <div key={entry.id} className="flex items-center gap-2 rounded-lg bg-slate-50 p-2 text-sm"><div className="min-w-0 flex-1"><p className="truncate">{entry.desc || entry.subcat}</p><p className="text-xs text-[var(--muted)]">{entry.subcat} · {MONTHS[entry.month]}</p></div><strong style={{ color: category.color }}>{currency(entry.value)}</strong><button aria-label="Editar lançamento" onClick={() => onEdit(entry)} className="text-[var(--muted)]">Editar</button><button aria-label="Excluir lançamento" onClick={() => onDelete(entry.id)} className="text-red-700">×</button></div>)}</div><button onClick={onNew} className="mt-4 text-sm font-semibold" style={{ color: category.color }}>+ adicionar lançamento</button></article>;
+function EntryRow({
+  entry,
+  cat,
+  amount,
+  open,
+}: {
+  entry: Entry;
+  cat?: Category;
+  amount: string;
+  open: (action: Editor) => void;
+}) {
+  return (
+    <div className="entry">
+      <CategoryIcon id={entry.catId} color={cat?.color ?? '#64748b'} />
+      <div className="grow">
+        <b>{entry.desc || entry.subcat}</b>
+        <small>
+          {entry.desc ? entry.subcat : cat?.name} · {MONTHS[entry.month]}
+        </small>
+      </div>
+      <strong>{amount}</strong>
+      <div className="row">
+        <button
+          className="icon"
+          aria-label="Editar lançamento"
+          title="Editar"
+          onClick={() => open({ kind: 'edit', entry })}
+        >
+          <Pencil />
+        </button>
+        <button
+          className="icon remove"
+          aria-label="Excluir lançamento"
+          title="Excluir"
+          onClick={() => open({ kind: 'delete', entry })}
+        >
+          <Trash2 />
+        </button>
+      </div>
+    </div>
+  );
 }
-
-function Dialog({ children }: { children: React.ReactNode }) { return <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4"><div className="w-full max-w-md rounded-xl bg-white p-6 shadow-xl">{children}</div></div>; }
-function EntryDialog({ draft, categories, onChange, onClose, onSave, pending }: { draft: EntryDraft; categories: typeof DEFAULT_CATEGORIES; onChange: (draft: EntryDraft) => void; onClose: () => void; onSave: (event: FormEvent<HTMLFormElement>) => void; pending: boolean }) {
-  const category = categories.find((item) => item.id === draft.catId) ?? categories[0];
-  return <Dialog><form onSubmit={onSave}><h2 className="text-lg font-bold">{draft.id ? 'Editar lançamento' : 'Novo lançamento'}</h2><Field label="Categoria"><select value={draft.catId} onChange={(event) => { const catId = event.target.value; onChange({ ...draft, catId, subcat: categories.find((item) => item.id === catId)?.subcats[0] ?? '' }); }}>{categories.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select></Field><Field label="Subcategoria"><select value={draft.subcat} onChange={(event) => onChange({ ...draft, subcat: event.target.value })}>{category.subcats.map((item) => <option key={item}>{item}</option>)}</select></Field><Field label="Descrição"><input value={draft.desc} onChange={(event) => onChange({ ...draft, desc: event.target.value })} placeholder="Opcional" /></Field><Field label="Valor"><input value={draft.value} onChange={(event) => onChange({ ...draft, value: event.target.value })} type="number" min="0.01" step="0.01" required /></Field><Field label="Mês"><select value={draft.month} onChange={(event) => onChange({ ...draft, month: event.target.value })}>{MONTHS.map((item, index) => <option key={item} value={index}>{item}</option>)}</select></Field><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Cancelar</button><button disabled={pending} className="rounded-lg bg-[var(--brand)] px-3 py-2 text-sm font-semibold text-white">Salvar</button></div></form></Dialog>;
-}
-function SalaryDialog({ value, scope, onValue, onScope, onClose, onSave, pending }: { value: string; scope: 'month' | 'year'; onValue: (value: string) => void; onScope: (scope: 'month' | 'year') => void; onClose: () => void; onSave: (event: FormEvent<HTMLFormElement>) => void; pending: boolean }) { return <Dialog><form onSubmit={onSave}><h2 className="text-lg font-bold">Salário líquido</h2><Field label="Valor"><input value={value} onChange={(event) => onValue(event.target.value)} type="number" min="0" step="0.01" required /></Field><Field label="Aplicar em"><select value={scope} onChange={(event) => onScope(event.target.value as 'month' | 'year')}><option value="month">Apenas este mês</option><option value="year">Todos os meses deste ano</option></select></Field><div className="mt-6 flex justify-end gap-2"><button type="button" onClick={onClose} className="rounded-lg border border-[var(--border)] px-3 py-2 text-sm">Cancelar</button><button disabled={pending} className="rounded-lg bg-[var(--brand)] px-3 py-2 text-sm font-semibold text-white">Salvar</button></div></form></Dialog>; }
-function Field({ label, children }: { label: string; children: React.ReactNode }) { return <label className="mt-4 block text-sm font-medium">{label}<span className="mt-1 block [&_input]:w-full [&_input]:rounded-lg [&_input]:border [&_input]:border-[var(--border)] [&_input]:p-2 [&_select]:w-full [&_select]:rounded-lg [&_select]:border [&_select]:border-[var(--border)] [&_select]:bg-white [&_select]:p-2">{children}</span></label>; }

@@ -1,29 +1,211 @@
 'use client';
-
 import dynamic from 'next/dynamic';
-import type { EChartsOption } from 'echarts';
+import type { EChartsOption, SeriesOption } from 'echarts';
 import type { Category, FinanceDocument } from '@/types/domain';
 import { MONTHS } from '@/features/finance/constants';
-import { categoryTotal, expenseTotal, salaryAt } from '@/features/finance/calculations';
-
-const Chart = dynamic(() => import('./render-chart'), { ssr: false, loading: () => <div className="grid h-72 place-items-center text-sm text-[var(--muted)]">Carregando gráfico...</div> });
-
-export function FinanceCharts({ data, categories, year, month }: { data: FinanceDocument; categories: Category[]; year: number; month: number }) {
-  const entries = data.entries.filter((entry) => entry.year === year && (month === -1 || entry.month === month));
-  const totalByCategory = categories.map((category) => categoryTotal(entries, category.id));
-  const monthly = (categoryId: string) => MONTHS.map((_, index) => categoryTotal(data.entries.filter((entry) => entry.year === year && entry.month === index), categoryId));
-  const salaries = MONTHS.map((_, index) => salaryAt(data.salary, year, index));
-  const expenses = MONTHS.map((_, index) => expenseTotal(data.entries.filter((entry) => entry.year === year && entry.month === index), categories));
-  const invested = monthly('invest'); const accumulated = invested.map((_, index) => invested.slice(0, index + 1).reduce((sum, value) => sum + value, 0));
-  const growth = accumulated.map((value, index) => index === 0 || accumulated[index - 1] === 0 ? null : Number(((value - accumulated[index - 1]) / accumulated[index - 1] * 100).toFixed(1)));
-  const labels = MONTHS.map((name) => name.slice(0, 3));
-  const base = { backgroundColor: 'transparent', textStyle: { fontFamily: 'Arial, Helvetica, sans-serif' }, tooltip: { trigger: 'axis' as const }, grid: { left: 54, right: 18, top: 25, bottom: 42 }, xAxis: { type: 'category' as const, data: labels }, yAxis: { type: 'value' as const, axisLabel: { formatter: (value: number) => value >= 1000 ? `R$${(value / 1000).toFixed(0)}k` : `R$${value}` } } };
-  const pie: EChartsOption = { tooltip: { trigger: 'item' }, legend: { bottom: 0 }, series: [{ type: 'pie', radius: ['45%', '70%'], label: { formatter: '{b}\n{d}%' }, data: categories.map((category, index) => ({ name: category.name, value: totalByCategory[index], itemStyle: { color: category.color } })) }] };
-  const byCategory: EChartsOption = { ...base, legend: { bottom: 0 }, series: categories.map((category) => ({ name: category.name, type: 'line', smooth: true, data: monthly(category.id), itemStyle: { color: category.color }, lineStyle: { color: category.color } })) };
-  const salaryVsExpenses: EChartsOption = { ...base, legend: { bottom: 0 }, series: [{ name: 'Salário', type: 'bar', data: salaries, itemStyle: { color: '#1D9E75' } }, { name: 'Gastos', type: 'bar', data: expenses, itemStyle: { color: '#D85A30' } }] };
-  const liquid: EChartsOption = { ...base, series: [{ name: 'Líquido', type: 'bar', data: salaries.map((value, index) => ({ value: value - expenses[index], itemStyle: { color: value - expenses[index] >= 0 ? '#639922' : '#E24B4A' } })) }] };
-  const investment: EChartsOption = { ...base, legend: { bottom: 0 }, yAxis: [{ type: 'value', name: 'R$', axisLabel: { formatter: (value: number) => value >= 1000 ? `R$${(value / 1000).toFixed(0)}k` : `R$${value}` } }, { type: 'value', name: '%', position: 'right', axisLabel: { formatter: '{value}%' } }], series: [{ name: 'Acumulado', type: 'line', smooth: true, data: accumulated, itemStyle: { color: '#1D9E75' }, areaStyle: { color: '#1D9E7530' } }, { name: 'Crescimento mensal', type: 'line', yAxisIndex: 1, smooth: true, data: growth, itemStyle: { color: '#185FA5' }, lineStyle: { type: 'dashed' } }] };
-  return <section className="mt-6 grid gap-4 lg:grid-cols-2"><ChartCard title={`Distribuição ${month === -1 ? 'anual' : 'mensal'}`} option={pie} /><ChartCard title="Evolução anual por categoria" option={byCategory} /><ChartCard title="Salário x gastos" option={salaryVsExpenses} /><ChartCard title="Líquido mensal" option={liquid} /><ChartCard title="Evolução dos investimentos" option={investment} wide /></section>;
+import {
+  categoryTotal,
+  currency,
+  expenseTotal,
+  filteredEntries,
+  percentLabel,
+  salaryAt,
+} from '@/features/finance/calculations';
+import { usePreference } from '@/features/ui/controls';
+const Chart = dynamic(() => import('./render-chart'), {
+  ssr: false,
+  loading: () => <p role="status">Carregando gráfico…</p>,
+});
+type Line = { name: string; color: string; data: (number | null)[]; percent?: boolean; bar?: boolean };
+function Plot({ title, lines, wide = false }: { title: string; lines: Line[]; wide?: boolean }) {
+  const [dark] = usePreference('dark');
+  const ink = dark ? '#cadbd8' : '#495b5a';
+  const dual = lines.some((l) => l.percent);
+  const format = (value: number) =>
+    value.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+  const series: SeriesOption[] = lines.map((l, i) => ({
+    name: l.name,
+    data: l.data,
+    type: l.bar ? 'bar' : 'line',
+    yAxisIndex: l.percent ? 1 : 0,
+    symbol: ['circle', 'rect', 'triangle', 'diamond', 'roundRect'][i % 5],
+    symbolSize: 6,
+    lineStyle: { width: 2, type: l.percent ? 'dashed' : 'solid' },
+    barMaxWidth: 19,
+    itemStyle: {
+      color: (params: { value: unknown }) =>
+        typeof params.value === 'number' && params.value < 0 ? (dark ? '#ff968b' : '#bd3934') : l.color,
+    },
+    tooltip: {
+      valueFormatter: (v) => (l.percent ? String(v).replace('.', ',') + '%' : currency(Number(v))),
+    },
+  }));
+  const option: EChartsOption = {
+    animation: false,
+    textStyle: { fontFamily: 'Manrope Variable', color: ink },
+    grid: { left: 6, right: 8, top: 24, bottom: 12, containLabel: true },
+    tooltip: { trigger: 'axis', renderMode: 'richText', confine: true },
+    xAxis: {
+      type: 'category',
+      data: MONTHS.map((m) => m.slice(0, 3)),
+      axisLabel: { color: ink, hideOverlap: true },
+    },
+    yAxis: [
+      {
+        type: 'value',
+        axisLabel: { color: ink, formatter: format },
+        splitLine: { lineStyle: { color: dark ? '#354641' : '#e5ebe8' } },
+      },
+      ...(dual
+        ? [
+            {
+              type: 'value' as const,
+              axisLabel: { color: ink, formatter: '{value}%' },
+              splitLine: { show: false },
+            },
+          ]
+        : []),
+    ],
+    series,
+  };
+  return (
+    <article className={'card plot ' + (wide ? 'wide' : '')}>
+      <h2>{title}</h2>
+      <div className="legend">
+        {lines.map((l, i) => (
+          <span key={i}>
+            <i style={{ background: l.color }} />
+            {l.name}
+          </span>
+        ))}
+      </div>
+      <div aria-hidden>
+        <Chart option={option} />
+      </div>
+      <details>
+        <summary>Consultar valores por mês</summary>
+        <div className="scrolltable" tabIndex={0} role="region" aria-label={title}>
+          <table>
+            <thead>
+              <tr>
+                <th>Mês</th>
+                {lines.map((l, i) => (
+                  <th key={i}>{l.name}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {MONTHS.map((m, i) => (
+                <tr key={m}>
+                  <th scope="row">{m}</th>
+                  {lines.map((l, j) => (
+                    <td key={j}>
+                      {l.data[i] === null
+                        ? '—'
+                        : l.percent
+                          ? l.data[i].toLocaleString('pt-BR') + '%'
+                          : currency(l.data[i])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </article>
+  );
 }
-
-function ChartCard({ title, option, wide }: { title: string; option: EChartsOption; wide?: boolean }) { return <article className={`rounded-xl border border-[var(--border)] bg-white p-4 ${wide ? 'lg:col-span-2' : ''}`}><h2 className="mb-2 text-sm font-semibold">{title}</h2><Chart option={option} /></article>; }
+export function FinanceCharts({
+  data,
+  categories,
+  year,
+  month,
+}: {
+  data: FinanceDocument;
+  categories: Category[];
+  year: number;
+  month: number;
+}) {
+  const [dark] = usePreference('dark');
+  const green = dark ? '#52d5ab' : '#09745b',
+    orange = dark ? '#ffa57e' : '#c54b24',
+    blue = dark ? '#87bffa' : '#285bb4';
+  const monthly = MONTHS.map((_, i) => filteredEntries(data.entries, year, i));
+  const salary = MONTHS.map((_, i) => salaryAt(data.salary, year, i));
+  const expenses = monthly.map((list) => expenseTotal(list, categories));
+  const lines = categories.map((c) => ({
+    name: c.name,
+    color: c.id === 'invest' ? blue : c.color,
+    data: monthly.map((list) => categoryTotal(list, c.id)),
+  }));
+  const selected = filteredEntries(data.entries, year, month);
+  const totals = categories
+    .map((c) => ({ c, value: categoryTotal(selected, c.id) }))
+    .sort((a, b) => b.value - a.value);
+  const sum = totals.reduce((a, b) => a + b.value, 0);
+  const invested = monthly.map((list) => categoryTotal(list, 'invest'));
+  const acc = invested.map((_, i) => invested.slice(0, i + 1).reduce((a, b) => a + b, 0));
+  const growth = acc.map((v, i) =>
+    !acc[i - 1] ? null : Number((((v - acc[i - 1]) / acc[i - 1]) * 100).toFixed(1)),
+  );
+  return (
+    <div className="plots">
+      <article className="card">
+        <h2>Distribuição · {month === -1 ? year : MONTHS[month]}</h2>
+        <p className="hint">
+          Total alocado de {currency(sum)}, incluindo investimentos. Os demais gráficos mostram {year}.
+        </p>
+        {sum ? (
+          totals.map(({ c, value }) => (
+            <div className="bar-row" key={c.id}>
+              <div className="line">
+                <span>{c.name}</span>
+                <b>
+                  {currency(value)} · {percentLabel(value, sum)}
+                </b>
+              </div>
+              <div>
+                <i
+                  style={{
+                    background: c.id === 'invest' ? blue : c.color,
+                    width: (100 * value) / sum + '%',
+                  }}
+                />
+              </div>
+            </div>
+          ))
+        ) : (
+          <p>Sem lançamentos neste período.</p>
+        )}
+      </article>
+      <Plot title="Evolução por categoria" lines={lines} />
+      <Plot
+        title="Salário e despesas"
+        lines={[
+          { name: 'Salário', data: salary, color: green, bar: true },
+          { name: 'Despesas', data: expenses, color: orange, bar: true },
+        ]}
+      />
+      <Plot
+        title="Saldo mensal"
+        lines={[
+          {
+            name: 'Saldo em reais',
+            data: salary.map((s, i) => s - expenses[i]),
+            color: green,
+            bar: true,
+          },
+        ]}
+      />
+      <Plot
+        title="Evolução dos investimentos"
+        wide
+        lines={[
+          { name: 'Acumulado', data: acc, color: blue },
+          { name: 'Crescimento mensal', data: growth, color: green, percent: true },
+        ]}
+      />
+    </div>
+  );
+}

@@ -4,16 +4,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { sendPasswordResetEmail } from 'firebase/auth';
 import { auth, db } from '@/lib/firebase/client';
 import Link from 'next/link';
-import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { useAuth } from '@/features/auth/auth-provider';
+import { Dialog, Actions } from '@/features/ui/controls';
+import { Shell, Loading, useGuard } from '@/features/ui/shell';
+import { Search } from 'lucide-react';
+import { useState } from 'react';
+
 import { collection, doc, getDocs, updateDoc } from 'firebase/firestore';
 import type { UserProfile } from '@/types/domain';
 
 type ManagedUser = UserProfile & { uid: string };
 async function loadUsers(): Promise<ManagedUser[]> {
   const snapshot = await getDocs(collection(db, 'users'));
-  return snapshot.docs.map(item => ({ ...item.data() as UserProfile, uid: item.id }));
+  return snapshot.docs.map((item) => ({ ...(item.data() as UserProfile), uid: item.id }));
 }
 type Change = { uid: string } & (
   | { action: 'rename'; name: string }
@@ -24,27 +26,187 @@ async function changeUser(change: Change) {
   if (change.uid === auth.currentUser?.uid) throw Error('Operação não permitida.');
   const ref = doc(db, 'users', change.uid);
   switch (change.action) {
-    case 'rename': return updateDoc(ref, { name: change.name });
-    case 'set-active': return updateDoc(ref, { active: change.active });
-    case 'set-admin': return updateDoc(ref, { role: change.admin ? 'admin' : 'user' });
+    case 'rename':
+      return updateDoc(ref, { name: change.name });
+    case 'set-active':
+      return updateDoc(ref, { active: change.active });
+    case 'set-admin':
+      return updateDoc(ref, { role: change.admin ? 'admin' : 'user' });
   }
 }
 
+type Action = 'rename' | 'reset' | 'role' | 'active';
 export function AdminClient() {
-  const router = useRouter(); const client = useQueryClient(); const { user, profile, loading } = useAuth();
-  const users = useQuery({ queryKey: ['admin-users', user?.uid], queryFn: loadUsers, enabled: profile?.role === 'admin' });
-  const mutate = useMutation({ mutationFn: changeUser, onSuccess: () => client.invalidateQueries({ queryKey: ['admin-users', user?.uid] }) });
-  useEffect(() => { if (!loading && !user) router.replace('/login'); }, [loading, router, user]);
-  if (loading || !user) return <main className="grid min-h-screen place-items-center">Carregando...</main>;
-  if (profile?.role !== 'admin') return <main>Acesso restrito. <Link href="/dashboard">Voltar ao painel</Link></main>;
-  return <main className="mx-auto max-w-5xl p-4 sm:p-6"><Link href="/dashboard" className="text-sm text-[var(--muted)]">← Voltar ao painel</Link><h1 className="mt-3 text-2xl font-bold">Controle de usuários</h1><p className="mt-1 text-sm text-[var(--muted)]">Gerencie os perfis e o acesso ao aplicativo.</p>{users.isError && <p className="mt-5 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{users.error instanceof Error ? users.error.message : 'Sem permissão administrativa.'}</p>}{mutate.isError && <p role="alert">Não foi possível atualizar o usuário.</p>}<section className="mt-6 overflow-x-auto rounded-xl border border-[var(--border)] bg-white"><table className="min-w-[720px] w-full"><thead className="bg-slate-50 text-left text-xs uppercase text-[var(--muted)]"><tr><th className="p-3">Usuário</th><th className="p-3">Perfil</th><th className="p-3">Status</th><th className="p-3">Ações</th></tr></thead><tbody>{users.data?.map((item) => <tr key={item.uid} className="border-t border-[var(--border)]"><td className="p-3 text-sm"><strong>{item.name}</strong><br /><span className="text-[var(--muted)]">{item.email}</span></td><td className="p-3 text-sm">{item.role === 'admin' ? 'Admin' : 'Usuário'}</td><td className="p-3 text-sm">{item.active === false ? 'Inativo' : 'Ativo'}</td><td className="p-3">{item.uid === user.uid ? "Sua conta" : <div className="flex gap-2"><Action onClick={() => {
-  const name = window.prompt('Nome do usuário', item.name)?.trim();
-  if (name && name !== item.name) mutate.mutate({ uid: item.uid, action: 'rename', name });
-}}>Renomear</Action>
-<Action onClick={() => {
-  if (window.confirm('Enviar redefinição de senha para ' + item.email + '?')) {
-    void sendPasswordResetEmail(auth, item.email).then(() => window.alert('E-mail enviado.')).catch(() => window.alert('Falha ao enviar.'));
+  const { user, profile, loading } = useGuard();
+  const client = useQueryClient();
+  const [target, set] = useState<{ person: ManagedUser; action: Action }>();
+  const [query, search] = useState('');
+  const [note, notify] = useState('');
+  const key = ['admin-users', user?.uid];
+  const users = useQuery({ queryKey: key, queryFn: loadUsers, enabled: profile?.role === 'admin' });
+  const mutate = useMutation({
+    mutationFn: async (name: string) => {
+      if (!target) return;
+      const { person, action } = target;
+      const uid = person.uid;
+      if (action === 'reset') await sendPasswordResetEmail(auth, person.email);
+      if (action === 'active')
+        await changeUser({ uid, action: 'set-active', active: person.active === false });
+      if (action === 'role')
+        await changeUser({ uid, action: 'set-admin', admin: person.role !== 'admin' });
+      if (action === 'rename') {
+        if (!name.trim()) throw Error();
+        await changeUser({ uid, action: 'rename', name: name.trim() });
+      }
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: key });
+      notify(target?.action === 'reset' ? 'E-mail de redefinição solicitado.' : 'Perfil atualizado.');
+      set(undefined);
+    },
+  });
+  if (loading || !user) return <Loading />;
+  if (profile?.role !== 'admin')
+    return (
+      <main className="loading">
+        Acesso restrito. <Link href="/dashboard">Voltar ao painel</Link>
+      </main>
+    );
+  function close() {
+    set(undefined);
+    mutate.reset();
   }
-}}>Redefinir senha</Action><Action onClick={() => mutate.mutate({ uid: item.uid, action: 'set-admin', admin: item.role !== 'admin' })}>{item.role === 'admin' ? 'Remover admin' : 'Tornar admin'}</Action><Action onClick={() => mutate.mutate({ uid: item.uid, action: 'set-active', active: item.active === false })}>{item.active === false ? 'Ativar' : 'Desativar'}</Action></div>}</td></tr>)}</tbody></table></section></main>;
+  const list = users.data?.filter((p) =>
+    (p.name + ' ' + p.email).toLowerCase().includes(query.toLowerCase()),
+  );
+  const labels = (p: ManagedUser) => ({
+    rename: 'Renomear',
+    reset: 'Redefinir senha',
+    role: p.role === 'admin' ? 'Remover admin' : 'Tornar admin',
+    active: p.active === false ? 'Ativar' : 'Desativar',
+  });
+  const consequences = target && {
+    rename: 'Altera o nome exibido no perfil.',
+    reset: 'Envia um link de redefinição para o e-mail desta conta.',
+    role:
+      target.person.role === 'admin'
+        ? 'Esta conta perderá o acesso à gestão de usuários.'
+        : 'Esta conta poderá administrar os perfis de outras pessoas.',
+    active:
+      target.person.active === false
+        ? 'Restaura o acesso aos dados da conta.'
+        : 'Bloqueia o acesso aos dados e encerra a sessão no aplicativo.',
+  };
+  return (
+    <Shell active="admin" title="Controle de usuários">
+      <section className="card">
+        <label className="search">
+          <Search />
+          <input
+            type="search"
+            aria-label="Buscar usuário"
+            placeholder="Buscar por nome ou e-mail"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        {note && <p role="status">{note}</p>}
+        {users.isError ? (
+          <p role="alert">
+            Falha ao consultar usuários.{' '}
+            <button onClick={() => users.refetch()}>Tentar novamente</button>
+          </p>
+        ) : users.isPending ? (
+          <p role="status">Carregando usuários…</p>
+        ) : !list?.length ? (
+          <p>Nenhum usuário encontrado.</p>
+        ) : (
+          <table className="people">
+            <thead>
+              <tr>
+                <th>Usuário</th>
+                <th>Perfil</th>
+                <th>Situação</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {list.map((p) => (
+                <tr key={p.uid}>
+                  <td>
+                    <b>{p.name}</b>
+                    <small>{p.email}</small>
+                  </td>
+                  <td>{p.role === 'admin' ? 'Administrador' : 'Usuário'}</td>
+                  <td>
+                    <span className={'badge ' + (p.active === false ? 'off' : '')}>
+                      {p.active === false ? 'Inativo' : 'Ativo'}
+                    </span>
+                  </td>
+                  <td>
+                    {p.uid === user.uid ? (
+                      'Sua conta'
+                    ) : (
+                      <div className="row">
+                        {(['rename', 'reset', 'role', 'active'] as const).map((a) => (
+                          <button
+                            key={a}
+                            className={a === 'active' || a === 'role' ? 'sensitive' : ''}
+                            onClick={() => {
+                              notify('');
+                              set({ person: p, action: a });
+                            }}
+                          >
+                            {labels(p)[a]}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      {target && (
+        <Dialog title={labels(target.person)[target.action]} close={close} busy={mutate.isPending}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!mutate.isPending)
+                mutate.mutate(String(new FormData(e.currentTarget).get('name') ?? ''));
+            }}
+          >
+            <div className="fields">
+              <p>
+                <b>{target.person.name}</b>
+                <br />
+                {target.person.email}
+              </p>
+              <p>{consequences?.[target.action]}</p>
+              {target.action === 'rename' && (
+                <label>
+                  Novo nome
+                  <input required name="name" defaultValue={target.person.name} />
+                </label>
+              )}
+              {mutate.isError && (
+                <p role="alert">Não foi possível concluir. Confira os dados e sua conexão.</p>
+              )}
+            </div>
+            <Actions
+              danger={
+                (target.action === 'active' && target.person.active !== false) ||
+                target.action === 'role'
+              }
+              close={close}
+              busy={mutate.isPending}
+              label="Confirmar"
+            />
+          </form>
+        </Dialog>
+      )}
+    </Shell>
+  );
 }
-function Action({ children, onClick }: { children: React.ReactNode; onClick: () => void }) { return <button onClick={onClick} className="rounded border border-[var(--border)] px-2 py-1 text-xs">{children}</button>; }
