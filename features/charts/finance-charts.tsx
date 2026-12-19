@@ -10,6 +10,7 @@ import {
   filteredEntries,
   percentLabel,
   salaryAt,
+  sumMoney,
 } from '@/features/finance/calculations';
 import { usePreference } from '@/features/ui/controls';
 const Chart = dynamic(() => import('./render-chart'), {
@@ -143,11 +144,11 @@ export function FinanceCharts({
   const totals = categories
     .map((c) => ({ c, value: categoryTotal(selected, c.id) }))
     .sort((a, b) => b.value - a.value);
-  const sum = totals.reduce((a, b) => a + b.value, 0);
+  const sum = sumMoney(totals.map((t) => t.value));
   const invested = monthly.map((list) => categoryTotal(list, 'invest'));
-  const acc = invested.map((_, i) => invested.slice(0, i + 1).reduce((a, b) => a + b, 0));
+  const acc = invested.map((_, i) => sumMoney(invested.slice(0, i + 1)));
   const growth = acc.map((v, i) =>
-    !acc[i - 1] ? null : Number((((v - acc[i - 1]) / acc[i - 1]) * 100).toFixed(1)),
+    !acc[i - 1] ? null : Number(((sumMoney([v, -acc[i - 1]]) / acc[i - 1]) * 100).toFixed(1)),
   );
   return (
     <div className="plots">
@@ -192,7 +193,7 @@ export function FinanceCharts({
         lines={[
           {
             name: 'Saldo em reais',
-            data: salary.map((s, i) => s - expenses[i]),
+            data: salary.map((s, i) => sumMoney([s, -expenses[i]])),
             color: green,
             bar: true,
           },

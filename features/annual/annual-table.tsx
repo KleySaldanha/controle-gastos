@@ -8,6 +8,7 @@ import {
   expenseTotal,
   filteredEntries,
   salaryAt,
+  sumMoney,
 } from '@/features/finance/calculations';
 import type { Category, FinanceDocument } from '@/types/domain';
 
@@ -24,8 +25,8 @@ export function AnnualTable({
   const entries = MONTHS.map((_, i) => filteredEntries(data.entries, year, i));
   const salary = MONTHS.map((_, i) => salaryAt(data.salary, year, i));
   const costs = entries.map((list) => expenseTotal(list, categories));
-  const net = salary.map((s, i) => s - costs[i]);
-  const total = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const net = salary.map((s, i) => sumMoney([s, -costs[i]]));
+  const total = sumMoney;
   const rows = [
     { name: 'Salário', values: salary },
     { name: 'Despesas', values: costs },

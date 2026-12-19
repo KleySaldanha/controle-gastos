@@ -1333,9 +1333,173 @@ dialog :is(input, select, button) {
   }
 }
 
-.portfolio {display:grid;gap:16px;grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
-.wallet-actions {display:flex;flex-wrap:wrap;align-items:end;gap:10px}
-.wallet-actions label {display:grid;gap:4px;min-width:0;max-width:100%}
-.wallet-actions select {max-width:100%;min-width:0}
-.wallet-values {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr));gap:14px;margin:20px 0}
-.portfolio .hint,.portfolio .notice {margin-top:14px}
+.portfolio {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+.wallet-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+.wallet-actions label {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+.wallet-actions select {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.portfolio .hint,
+.portfolio .notice {
+  margin-top: 14px;
+}
+
+.investment-warnings {
+  display: grid;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.investment-warnings li {
+  background: var(--warn);
+  color: var(--brown);
+  padding: 14px;
+  border-radius: 12px;
+}
+.wallet-values {
+  display: grid;
+  margin: 20px 0;
+  font-variant-numeric: tabular-nums;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px 14px;
+}
+.wallet-values h2 {
+  font-size: clamp(16px, 1.45vw, 22px);
+  margin: 3px 0;
+}
+.wallet-values small,
+.pending-list small {
+  color: var(--muted);
+}
+.wallet-help {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 10px;
+}
+.wallet-help summary {
+  color: var(--brand);
+  font-weight: 700;
+  cursor: pointer;
+  padding: 8px 0;
+}
+.wallet-help p,
+.month-close p {
+  margin: 8px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+.close-status,
+.pending-list {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.close-status {
+  justify-content: space-between;
+}
+.coverage {
+  background: var(--tint);
+  color: var(--brand);
+  font-size: 13px;
+  padding: 5px 10px;
+  border-radius: 18px;
+  font-weight: 700;
+}
+.coverage.pending {
+  background: var(--warn);
+  color: var(--brown);
+}
+.month-close {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+.month-close h3 {
+  font-weight: 800;
+}
+.pending-list button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+button.asset-share {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  margin-top: 10px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  padding: 10px;
+}
+.asset-share:is(:hover, :focus-visible) {
+  background: var(--soft);
+}
+.asset-share strong {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.asset-share progress {
+  flex-basis: 100%;
+  height: 8px;
+}
+@media (max-width: 1100px) {
+  .wallet-values {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 480px) {
+  .wallet-actions label {
+    width: 100%;
+  }
+  .wallet-actions button {
+    flex: 1 1 42%;
+    white-space: normal;
+  }
+  .wallet-values h2 {
+    font-size: 15px;
+  }
+  .wallet-values small {
+    font-size: 12px;
+  }
+  .investment-warnings {
+    font-size: 14px;
+  }
+}
+
+.wallet-help[open] summary span {
+  transform: rotate(180deg);
+}
+.wallet-actions button.subtle,
+.pending-list button.subtle {
+  border: 1px solid var(--border);
+  padding: 8px 12px;
+  border-radius: 10px;
+}
+.wallet-actions button.subtle:hover,
+.pending-list button.subtle:hover {
+  background: var(--tint);
+}
+.wallet-values > div:first-child h2 {
+  color: var(--brand);
+}

@@ -35,3 +35,14 @@ O mesmo nome agrega movimentações de categorias diferentes.
 - Apenas aplicações entram nos totais das categorias. A configuração de despesa continua valendo para cada categoria. Os lançamentos antigos ficam fora da carteira até receberem um tipo de investimento.
 
 Em Categorias, marque **Considerar como aplicação por padrão** para iniciar novos lançamentos como aplicações. Reserva Financeira, Objetivos e Investimentos começam com essa opção ativa, inclusive para contas existentes. A escolha é independente de incluir a categoria nas despesas. Você pode selecionar Lançamento comum para uma exceção. Alterar o padrão preserva o histórico e os tipos escolhidos na carteira.
+
+### Fechamento e rentabilidade
+
+O histórico mostra os investimentos pendentes em cada mês, mesmo sem movimentações. Selecione o nome em **Falta atualizar** para preencher o saldo daquele mês. Registre um fechamento de zero ao liquidar a posição. Na distribuição, selecione um investimento para consultar seu histórico. As participações usam os saldos positivos, incluindo estimativas.
+
+O sistema pede revisão quando um lançamento muda um fechamento, reabre o mês ou o resgate supera o saldo conhecido. Também pede confirmação se a diferença do extrato atingir 20% do saldo esperado, ou se houver ganho sobre saldo esperado zero. O limite é um alerta de conferência. A transação verifica novamente o impacto antes de gravar.
+
+- Capital líquido considera saldos iniciais mais aplicações menos resgates desde o início. Pode ser negativo após retirar ganhos.
+- Rendimento acumulado é o saldo menos o capital líquido. O rendimento de um fechamento pode abranger vários meses ou anos. Ele é registrado no mês do extrato.
+- A rentabilidade mensal é uma estimativa. Pelo método Dietz modificado, divide-se o rendimento pelo saldo anterior mais aberturas e metade do fluxo líquido do mês. Aplicações e resgates são considerados no meio do mês porque não há datas diárias.
+- A taxa no ano compõe os fatores mensais desde janeiro ou o início da posição até o mês indicado, sem projetar meses futuros. Uma lacuna entre fechamentos impede calcular o percentual daquele intervalo. O traço indica que não há base positiva ou dados suficientes.

@@ -4,7 +4,12 @@ import Link from 'next/link';
 import { Actions, Dialog } from '@/features/ui/controls';
 import { DEFAULT_CATEGORIES, MONTHS, defaultsToDeposit } from '@/features/finance/constants';
 import { currency } from '@/features/finance/calculations';
-import { FinanceConflict, type FinanceChange } from '@/features/finance/finance-changes';
+import {
+  FinanceConflict,
+  InvestmentError,
+  investmentReview,
+  type FinanceChange,
+} from '@/features/finance/finance-changes';
 import type { useFinance } from '@/features/finance/use-finance';
 import type { Movement, Entry } from '@/types/domain';
 
@@ -16,7 +21,7 @@ export const movements = {
 };
 export type Editor =
   | { kind: 'salary' }
-  | { kind: 'add'; cat?: string; movement?: Movement; asset?: string }
+  | { kind: 'add'; cat?: string; month?: number; movement?: Movement; asset?: string }
   | { kind: 'edit' | 'delete'; entry: Entry };
 export function Editors({
   editor,
@@ -52,9 +57,13 @@ export function Editors({
   );
   const [desc, setDesc] = useState(item?.desc ?? '');
   const [sub, setSub] = useState(item?.subcat ?? available.find((c) => c.id === cat)?.subcats[0] ?? '');
-  const [period, setPeriod] = useState(item?.month ?? month);
+  const [period, setPeriod] = useState(
+    item?.month ?? (editor.kind === 'add' ? editor.month : undefined) ?? month,
+  );
   const selected = available.find((c) => c.id === cat);
   const movement = chosenMovement ?? (defaultsToDeposit(selected) ? 'deposit' : '');
+  const [pending, setPending] = useState<{ change: FinanceChange; warnings: string[] }>();
+  const [previewError, setPreviewError] = useState('');
   const busy = persist.isPending;
   const conflict = persist.error instanceof FinanceConflict;
   const current = latest?.entries.find((e) => e.id === item?.id);
@@ -88,6 +97,18 @@ export function Editors({
       };
       change = before ? { kind: 'edit', before, entry } : { kind: 'add', entry };
     }
+    setPreviewError('');
+    try {
+      const review = investmentReview(data, change, DEFAULT_CATEGORIES);
+      if (review) {
+        setPending({ change: { ...change, confirmation: review.token }, warnings: review.warnings });
+        return;
+      }
+    } catch (error) {
+      if (!(error instanceof InvestmentError || error instanceof FinanceConflict)) throw error;
+      setPreviewError(error.message);
+      return;
+    }
     persist.mutate(change, { onSuccess: saved });
   }
   function review() {
@@ -106,6 +127,34 @@ export function Editors({
     }
     finance.rebase();
     setReviewed(true);
+  }
+  if (pending) {
+    const back = () => setPending(undefined);
+    return (
+      <Dialog key="review" title="Confira o impacto na carteira" close={back} busy={busy}>
+        <div className="fields">
+          <p>Confira os valores com o extrato antes de confirmar {deleting ? 'a exclusão' : 'a gravação'}.</p>
+          <ul className="investment-warnings">
+            {pending.warnings.map((warning, index) => (
+              <li key={index}>{warning}</li>
+            ))}
+          </ul>
+        </div>
+        <footer className="actions">
+          <button type="button" data-initial disabled={busy} onClick={back}>
+            Voltar
+          </button>
+          <button
+            type="button"
+            className={deleting ? 'danger' : 'primary'}
+            disabled={busy}
+            onClick={() => persist.mutate(pending.change, { onSuccess: saved, onError: back })}
+          >
+            {busy ? 'Aguarde…' : deleting ? 'Confirmar exclusão' : 'Confirmar e salvar'}
+          </button>
+        </footer>
+      </Dialog>
+    );
   }
   return (
     <Dialog
@@ -269,6 +318,7 @@ export function Editors({
               </select>
             </label>
           )}
+          {previewError && <p role="alert">{previewError}</p>}
           {missing ? (
             <p role="alert">Este lançamento foi excluído em outra aba. Feche para atualizar a lista.</p>
           ) : persist.isError ? (

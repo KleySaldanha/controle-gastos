@@ -25,6 +25,7 @@ import {
   filteredEntries,
   categoryTotal,
   salaryAt,
+  sumMoney,
   expenseTotal,
   currency,
   percentLabel,
@@ -113,7 +114,7 @@ function Screen({ uid }: { uid: string }) {
   const entries = filteredEntries(data.entries, year, month);
   const salary = salaryAt(data.salary, year, month);
   const costs = expenseTotal(entries, cats);
-  const balance = salary - costs;
+  const balance = sumMoney([salary, -costs]);
   const years = Array.from(
     new Set([
       ...Array.from({ length: 20 }, (_, i) => now.getFullYear() - i - 1),
@@ -128,7 +129,7 @@ function Screen({ uid }: { uid: string }) {
   const refYear = month === -1 ? reference : Math.floor(reference / 12);
   const refMonth = month === -1 ? -1 : reference % 12;
   const old = expenseTotal(filteredEntries(data.entries, refYear, refMonth), cats);
-  const diff = costs - old;
+  const diff = sumMoney([costs, -old]);
   const label = (m: number, y: number) => (m === -1 ? String(y) : MONTHS[m] + ' ' + y);
   const money = (v: number) => (hidden ? '••••' : currency(v));
   const period = (
@@ -201,7 +202,7 @@ function Screen({ uid }: { uid: string }) {
     />
   );
   const portions = cats.map((cat) => ({ cat, total: categoryTotal(entries, cat.id) }));
-  const allocated = portions.reduce((s, v) => s + v.total, 0);
+  const allocated = sumMoney(portions.map((p) => p.total));
   const close = () => {
     finance.end();
     finance.persist.reset();
