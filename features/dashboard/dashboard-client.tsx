@@ -33,7 +33,8 @@ import { Shell, useGuard, Loading } from '@/features/ui/shell';
 import { CategoryIcon, usePreference, Dialog } from '@/features/ui/controls';
 import { AnnualTable } from '@/features/annual/annual-table';
 import { FinanceCharts } from '@/features/charts/finance-charts';
-import { Editors, type Editor } from './editors';
+import { Portfolio } from './portfolio';
+import { movements, Editors, type Editor } from './editors';
 import type { Category, Entry } from '@/types/domain';
 
 function subscribe(fn: () => void) {
@@ -50,7 +51,14 @@ function Screen({ uid }: { uid: string }) {
     () => location.hash,
     () => '',
   );
-  const view = hash === '#anual' ? 'anual' : hash === '#graficos' ? 'graficos' : 'painel';
+  const view =
+    hash === '#investimentos'
+      ? 'investimentos'
+      : hash === '#anual'
+        ? 'anual'
+        : hash === '#graficos'
+          ? 'graficos'
+          : 'painel';
   const finance = useFinance(uid);
   const { data } = finance;
   const now = new Date();
@@ -72,7 +80,19 @@ function Screen({ uid }: { uid: string }) {
     setStatus('');
     setEditor(action);
   }
-  const create = () => open({ kind: 'add' });
+  const create = () =>
+    open(
+      view === 'investimentos'
+        ? {
+            kind: 'add',
+            movement: 'deposit',
+            cat:
+              data?.categories?.some((c) => c.id === 'invest' && c.subcats.length) === false
+                ? undefined
+                : 'invest',
+          }
+        : { kind: 'add' },
+    );
   useEffect(() => {
     if (hash === '#novo' && data) {
       const id = setTimeout(() => {
@@ -96,7 +116,7 @@ function Screen({ uid }: { uid: string }) {
   const balance = salary - costs;
   const years = Array.from(
     new Set([
-      now.getFullYear() - 1,
+      ...Array.from({ length: 20 }, (_, i) => now.getFullYear() - i - 1),
       now.getFullYear(),
       now.getFullYear() + 1,
       ...data.entries.map((e) => e.year),
@@ -114,7 +134,7 @@ function Screen({ uid }: { uid: string }) {
   const period = (
     <div className="period">
       <CalendarDays />
-      {view !== 'anual' && (
+      {view !== 'anual' && view !== 'investimentos' && (
         <select
           aria-label="Mês"
           value={month}
@@ -147,7 +167,14 @@ function Screen({ uid }: { uid: string }) {
       </select>
     </div>
   );
-  const header = view === 'anual' ? 'Visão anual' : view === 'graficos' ? 'Gráficos' : 'Visão geral';
+  const header =
+    view === 'investimentos'
+      ? 'Investimentos'
+      : view === 'anual'
+        ? 'Visão anual'
+        : view === 'graficos'
+          ? 'Gráficos'
+          : 'Visão geral';
   const salaryButton = (
     <button className="subtle" onClick={() => open({ kind: 'salary' })}>
       <Pencil />
@@ -191,6 +218,14 @@ function Screen({ uid }: { uid: string }) {
           <h2>Valores ocultos</h2>
           <button onClick={toggle}>Mostrar valores</button>
         </div>
+      ) : view === 'investimentos' ? (
+        <Portfolio
+          entries={data.entries}
+          year={year}
+          categories={cats}
+          open={open}
+          renderEntry={renderEntry}
+        />
       ) : view === 'anual' ? (
         <AnnualTable data={data} categories={cats} year={year} />
       ) : view === 'graficos' ? (
@@ -212,8 +247,7 @@ function Screen({ uid }: { uid: string }) {
             </Metric>
             <Metric icon={<ArrowUpRight />} label="Despesas" value={money(costs)} tone="out">
               <span>
-                {entries.filter((e) => cats.some((c) => c.id === e.catId && c.isExpense)).length}{' '}
-                lançamentos
+                {entries.filter((e) => cats.some((c) => c.id === e.catId && c.isExpense)).length} lançamentos
               </span>
             </Metric>
             <Metric
@@ -493,9 +527,14 @@ function EntryRow({
     <div className="entry">
       <CategoryIcon id={entry.catId} color={cat?.color ?? '#64748b'} />
       <div className="grow">
-        <b>{entry.desc || entry.subcat}</b>
+        <b>{entry.movement ? movements[entry.movement] + ' · ' + entry.asset : entry.desc || entry.subcat}</b>
         <small>
-          {entry.desc ? entry.subcat : cat?.name} · {MONTHS[entry.month]}
+          {entry.movement
+            ? [cat?.name, entry.subcat, entry.desc].filter(Boolean).join(' · ')
+            : entry.desc
+              ? entry.subcat
+              : cat?.name}{' '}
+          · {MONTHS[entry.month]}
         </small>
       </div>
       <strong>{amount}</strong>

@@ -21,3 +21,15 @@ Os perfis usam role (admin ou user) e active. O administrador pode listar, renom
 Execute npm run lint, npm run typecheck, npm test, npm run build e node scripts/smoke.mjs. O último comando confere a pasta out/ sob o prefixo real e testa os links antigos.
 
 Com Java 22 e Firebase CLI, execute firebase emulators:exec --project demo-controle-gastos --only auth,firestore "node scripts/check-emulators.mjs" para testar permissões com dados fictícios. Para usar o navegador com os emuladores, defina NEXT_PUBLIC_FIREBASE_PROJECT_ID como demo-controle-gastos e NEXT_PUBLIC_FIREBASE_API_KEY como demo-key apenas no processo de build de teste. Use 127.0.0.1 e as portas definidas em firebase.json. Gere novamente o build com as configurações originais antes da publicação.
+
+## Investimentos
+
+No computador, abra Investimentos. No celular, abra Mais e escolha Investimentos.
+Escolha o ano no topo e o mês no formulário. Use um nome distinto por ativo e instituição.
+O mesmo nome agrega movimentações de categorias diferentes.
+
+- Para começar de hoje, informe o saldo inicial de cada ativo antes das movimentações que vai registrar.
+- Para reconstruir o histórico, comece pelo mês mais antigo. No Painel, edite os lançamentos correspondentes e escolha Aplicação. Evite incluir no saldo inicial valores que já serão registrados como aplicações.
+- Registre resgates como valores positivos. Para resgatar mais que o saldo estimado por causa de rendimentos, registre primeiro o fechamento do mês e depois o resgate.
+- Informe o saldo final do extrato após todas as movimentações de cada mês. Edite o fechamento para corrigir o valor. O rendimento apurado inclui toda variação desde o último saldo informado, inclusive perdas. O total anual agrega os rendimentos nos meses em que foram apurados.
+- Apenas aplicações entram nos totais das categorias. A configuração de despesa continua valendo para cada categoria. Os lançamentos antigos ficam fora da carteira até receberem um tipo de investimento.

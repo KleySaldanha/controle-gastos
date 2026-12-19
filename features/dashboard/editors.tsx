@@ -6,10 +6,18 @@ import { DEFAULT_CATEGORIES, MONTHS } from '@/features/finance/constants';
 import { currency } from '@/features/finance/calculations';
 import { FinanceConflict, type FinanceChange } from '@/features/finance/finance-changes';
 import type { useFinance } from '@/features/finance/use-finance';
-import type { Entry } from '@/types/domain';
+import type { Movement, Entry } from '@/types/domain';
 
+export const movements = {
+  opening: 'Saldo inicial',
+  deposit: 'Aplicação',
+  withdraw: 'Resgate',
+  closing: 'Saldo final do mês',
+};
 export type Editor =
-  { kind: 'salary' } | { kind: 'add'; cat?: string } | { kind: 'edit' | 'delete'; entry: Entry };
+  | { kind: 'salary' }
+  | { kind: 'add'; cat?: string; movement?: Movement; asset?: string }
+  | { kind: 'edit' | 'delete'; entry: Entry };
 export function Editors({
   editor,
   finance,
@@ -32,6 +40,10 @@ export function Editors({
   const [cat, setCat] = useState(
     item?.catId ?? (editor.kind === 'add' ? editor.cat : undefined) ?? available[0]?.id ?? '',
   );
+  const [movement, setMovement] = useState<Movement | ''>(
+    item?.movement ?? (editor.kind === 'add' ? editor.movement : undefined) ?? '',
+  );
+  const [asset, setAsset] = useState(item?.asset ?? (editor.kind === 'add' ? editor.asset : undefined) ?? '');
   const [scope, setScope] = useState('month');
   const [reviewed, setReviewed] = useState(false);
   const [amount, setAmount] = useState(
@@ -63,7 +75,9 @@ export function Editors({
       const [high, low] = crypto.getRandomValues(new Uint32Array(2));
       const entry = {
         id: item?.id ?? (high & 0xfffff) * 2 ** 32 + low + 1,
-        year,
+        year: item?.year ?? year,
+        movement,
+        asset: movement ? asset.trim() : '',
         month: period,
         catId: cat,
         subcat: sub,
@@ -76,6 +90,10 @@ export function Editors({
   }
   function review() {
     if (item && current) {
+      if (movement === (item.movement ?? '') && asset === (item.asset ?? '')) {
+        setMovement(current.movement ?? '');
+        setAsset(current.asset ?? '');
+      }
       if (desc === item.desc) setDesc(current.desc);
       if (Number(amount) === item.value) setAmount(String(current.value));
       if (period === item.month) setPeriod(current.month);
@@ -124,8 +142,13 @@ export function Editors({
             </>
           ) : deleting ? (
             <p>
-              Remover <strong>{current?.desc || current?.subcat}</strong> de{' '}
-              {currency(current?.value ?? 0)} em {MONTHS[period]} de {year}? Esta ação não pode ser
+              Remover{' '}
+              <strong>
+                {current?.movement
+                  ? movements[current.movement] + ' · ' + current.asset
+                  : current?.desc || current?.subcat}
+              </strong>{' '}
+              de {currency(current?.value ?? 0)} em {MONTHS[period]} de {year}? Esta ação não pode ser
               desfeita.
             </p>
           ) : (
@@ -164,6 +187,54 @@ export function Editors({
                 </p>
               )}
               <label>
+                Tipo de lançamento
+                <select value={movement} onChange={(e) => setMovement(e.target.value as Movement | '')}>
+                  <option value="">Lançamento comum</option>
+                  {Object.entries(movements).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {!movement && ['reserve', 'goals', 'invest'].includes(cat) && (
+                <button type="button" className="subtle" onClick={() => setMovement('deposit')}>
+                  Marcar como aplicação
+                </button>
+              )}
+              {movement && (
+                <>
+                  <label>
+                    Investimento
+                    <input
+                      required
+                      list="assets"
+                      maxLength={80}
+                      pattern=".*\S.*"
+                      placeholder="Ex. CDB Banco A"
+                      value={asset}
+                      onChange={(e) => setAsset(e.target.value)}
+                    />
+                    <datalist id="assets">
+                      {[...new Set(data?.entries.map((e) => e.asset).filter(Boolean))].map((a) => (
+                        <option key={a} value={a} />
+                      ))}
+                    </datalist>
+                  </label>
+                  <p className="hint">
+                    {movement === 'deposit'
+                      ? selected?.isExpense
+                        ? 'Esta aplicação também conta como despesa no orçamento.'
+                        : 'Esta aplicação fica fora das despesas.'
+                      : movement === 'closing'
+                        ? 'Informe o saldo total após todas as movimentações do mês. Para corrigir, edite este registro.'
+                        : movement === 'opening'
+                          ? 'Informe o saldo antes das movimentações do primeiro mês.'
+                          : 'O resgate reduz o investimento sem alterar o salário ou as despesas.'}
+                  </p>
+                </>
+              )}
+              <label>
                 Descrição
                 <input placeholder="Opcional" value={desc} onChange={(e) => setDesc(e.target.value)} />
               </label>
@@ -176,7 +247,7 @@ export function Editors({
                 inputMode="decimal"
                 type="number"
                 required
-                min={salary ? '0' : '0.01'}
+                min={salary || movement === 'closing' ? '0' : '0.01'}
                 step="0.01"
                 placeholder="0,00"
                 value={amount}
@@ -186,7 +257,7 @@ export function Editors({
           )}
           {!salary && !deleting && (
             <label>
-              Mês de {year}
+              Mês de {item?.year ?? year}
               <select value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
                 {MONTHS.map((m, i) => (
                   <option key={m} value={i}>

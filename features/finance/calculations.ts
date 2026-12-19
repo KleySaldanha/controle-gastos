@@ -1,7 +1,7 @@
 import type { Category, Entry, FinanceDocument } from '@/types/domain';
 
 export function filteredEntries(entries: Entry[], year: number, month: number) {
-  return entries.filter((entry) => entry.year === year && (month === -1 || entry.month === month));
+  return entries.filter((entry) => (!entry.movement || entry.movement === 'deposit') && entry.year === year && (month === -1 || entry.month === month));
 }
 
 export function salaryAt(salary: FinanceDocument['salary'], year: number, month: number) {

@@ -17,7 +17,7 @@ const Chart = dynamic(() => import('./render-chart'), {
   loading: () => <p role="status">Carregando gráfico…</p>,
 });
 type Line = { name: string; color: string; data: (number | null)[]; percent?: boolean; bar?: boolean };
-function Plot({ title, lines, wide = false }: { title: string; lines: Line[]; wide?: boolean }) {
+export function Plot({ title, lines, wide = false }: { title: string; lines: Line[]; wide?: boolean }) {
   const [dark] = usePreference('dark');
   const ink = dark ? '#cadbd8' : '#495b5a';
   const dual = lines.some((l) => l.percent);
@@ -199,11 +199,11 @@ export function FinanceCharts({
         ]}
       />
       <Plot
-        title="Evolução dos investimentos"
+        title="Alocações na categoria Investimentos"
         wide
         lines={[
           { name: 'Acumulado', data: acc, color: blue },
-          { name: 'Crescimento mensal', data: growth, color: green, percent: true },
+          { name: 'Variação do acumulado', data: growth, color: green, percent: true },
         ]}
       />
     </div>

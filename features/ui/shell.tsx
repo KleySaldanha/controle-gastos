@@ -21,10 +21,12 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/features/auth/auth-provider';
 import { Brand, Dialog, Theme, usePreference } from './controls';
 
+import { TrendingUp } from 'lucide-react';
 const links = [
   ['painel', 'Painel', LayoutDashboard],
   ['anual', 'Anual', CalendarDays],
   ['graficos', 'Gráficos', ChartColumn],
+  ['investimentos','Investimentos',TrendingUp],
   ['categorias', 'Categorias', Shapes],
   ['perfil', 'Perfil', UserRound],
   ['admin', 'Usuários', Users],
@@ -52,7 +54,7 @@ export function Shell({
   const nav = links
     .filter(([key]) => key !== 'admin' || profile?.role === 'admin')
     .map(([key, label, Icon], i) => {
-      const href = i < 3 ? '/dashboard/#' + key : '/' + key;
+      const href = i < 4 ? '/dashboard/#' + key : '/' + key;
       const content = (
         <>
           <Icon />
@@ -60,7 +62,7 @@ export function Shell({
         </>
       );
       const current = active === key ? 'page' : undefined;
-      return i < 3 ? (
+      return i < 4 ? (
         <a
           key={key}
           href={create ? '#' + key : '/controle-gastos' + href}
@@ -116,9 +118,9 @@ export function Shell({
         <Brand />
         <nav aria-label="Principal">
           <small>Finanças</small>
-          {nav.slice(0, 4)}
+          {nav.slice(0, 5)}
           <small>Conta</small>
-          {nav.slice(4)}
+          {nav.slice(5)}
         </nav>
         <div className="side-end">
           <Link href="/perfil" className="identity" title={name}>
