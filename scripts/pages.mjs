@@ -4,7 +4,7 @@ writeFileSync('out/.nojekyll', '');
 for (const [old, route] of Object.entries({
   login: 'login', register: 'cadastro', categories: 'categorias', profile: 'perfil', admin: 'admin',
 })) {
-  writeFileSync('out/' + old + '.html', '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><title>Controle de Gastos</title><meta http-equiv="refresh" content="0;url=./' + route + '/"><a href="./' + route + '/">Continuar</a></html>');
+  writeFileSync('out/' + old + '.html', '<!doctype html><html lang="pt-BR"><meta charset="utf-8"><link rel="icon" href="./favicon.svg" type="image/svg+xml"><title>Controle de Gastos</title><meta http-equiv="refresh" content="0;url=./' + route + '/"><a href="./' + route + '/">Continuar</a></html>');
 }
 
 // Static hosts cannot rewrite the flattened segment URLs requested by the router.

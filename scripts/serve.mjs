@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 
 const root = resolve('out');
 const base = '/controle-gastos/';
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.json': 'application/json', '.woff2': 'font/woff2' };
+const types = { '.svg': 'image/svg+xml', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain', '.json': 'application/json', '.woff2': 'font/woff2' };
 export function start(port = 3000) {
   return createServer(async (req, res) => {
     try {

@@ -14,6 +14,11 @@ try {
     const res = await fetch(host + base + route);
     assert.equal(res.status, 200, route);
     const html = await res.text();
+    const icon = html.match(/<link\b[^>]*\brel="icon"[^>]*>/i)?.[0].match(/href="([^"]+)"/)?.[1];
+    assert.ok(icon, 'Ícone ausente em ' + res.url);
+    const url = new URL(icon, res.url);
+    assert.equal(url.href, host + base + 'favicon.svg');
+    assets.add(url.pathname);
     if (route.endsWith('.html')) assert.match(html, /http-equiv="refresh"/);
     else assert.ok(html.includes(base + '_next/'), route);
     for (const [,path] of html.matchAll(/(?:src|href)="([^"]*?_next\/[^"]+)"/g)) {

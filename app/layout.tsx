@@ -5,6 +5,7 @@ import { AppProviders } from '@/providers/app-providers';
 
 export const metadata: Metadata = {
   title: 'Controle de Gastos',
+  icons: { icon: { url: '/controle-gastos/favicon.svg', type: 'image/svg+xml' } },
   description: 'Gestão financeira pessoal',
 };
 
