@@ -56,3 +56,18 @@ test('Transação da série preserva gravações concorrentes e rejeita colisõe
     assert.throws(() => save([other], { ...series, ids }), FinanceConflict);
   assert.throws(() => save(save([], series), series), FinanceConflict);
 });
+
+test('A pagar respeita o período, o tipo de movimento e a categoria de despesa', () => {
+  const pending = { ...entry, pending: true };
+  const items = [
+    entry, pending, { ...pending, month: 0 }, { ...pending, year: 2027 },
+    { ...pending, movement: 'deposit', catId: 'reserve' },
+    { ...pending, movement: 'deposit', catId: 'invest' },
+    { ...pending, movement: 'withdraw' },
+  ];
+  const due = (month) => expenseTotal(filteredEntries(items, 2026, month, true), categories);
+  assert.equal(due(11), 200.5);
+  assert.equal(due(-1), 300.75);
+  assert.equal(due(1), 0);
+  assert.equal(expenseTotal(filteredEntries(items, 2026, -1), categories), 100.25);
+});

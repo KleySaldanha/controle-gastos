@@ -27,27 +27,38 @@ export function AnnualTable({
 }) {
   const [table, setTable] = useState(false);
   const entries = MONTHS.map((_, i) => filteredEntries(data.entries, year, i));
+  const planned = MONTHS.map((_, i) => filteredEntries(data.entries, year, i, true));
+  const payable = planned.map((list) => expenseTotal(list, categories));
   const salary = MONTHS.map((_, i) => receivedSalary(data, year, i));
   const received = MONTHS.map((_, i) => incomeAt(data, year, i));
   const pending = MONTHS.map((_, i) => pendingAt(data, year, i));
   const average = monthlyIncomeAverage(data, year);
   const costs = entries.map((list) => expenseTotal(list, categories));
   const net = received.map((s, i) => sumMoney([s, -costs[i]]));
+  const projected = net.map((value, i) => sumMoney([value, pending[i], -payable[i]]));
   const total = sumMoney;
   const summary = [
     { name: 'Recebimentos', values: received },
     { name: 'Despesas', values: costs },
     { name: 'Saldo', values: net },
   ];
+  const forecast = [
+    { name: 'A receber', values: pending },
+    { name: 'A pagar', values: payable },
+    { name: 'Saldo projetado', values: projected },
+  ];
   const rows = [
     summary[0],
     { name: '↳ Salário', values: salary },
     ...incomeGroups(data, year, 'category').map((group) => ({ ...group, name: '↳ Receita · ' + group.name })),
-    { name: 'A receber', values: pending },
     summary[1],
     summary[2],
+    ...forecast,
     ...categories.flatMap((c) => [
       { name: c.name, values: entries.map((list) => categoryTotal(list, c.id)) },
+      ...(c.isExpense && planned.some((list) => list.some((e) => e.catId === c.id))
+        ? [{ name: '↳ A pagar · ' + c.name, values: planned.map((list) => categoryTotal(list, c.id)) }]
+        : []),
       ...c.subcats.map((sub) => ({
         name: '↳ ' + sub,
         values: entries.map((list) =>
@@ -71,8 +82,16 @@ export function AnnualTable({
           </div>
         ))}
       </div>
+      <div className="annual-summary">
+        {forecast.map((r) => (
+          <div key={r.name}>
+            <small>{r.name} em {year}</small>
+            <b className={total(r.values) < 0 ? 'negative' : ''}>{currency(total(r.values))}</b>
+          </div>
+        ))}
+      </div>
       <p className="hint">
-        A receber em {year} · {currency(total(pending))}. Valores previstos ficam fora do saldo.
+        O saldo projetado soma os valores a receber ao saldo realizado e desconta os valores a pagar.
       </p>
       {average && (
         <p className="hint">

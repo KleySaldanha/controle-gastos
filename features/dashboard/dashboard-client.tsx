@@ -216,7 +216,7 @@ function Screen({ uid }: { uid: string }) {
     .sort((a, b) => a.month - b.month);
   const plannedList = (items: Entry[]) =>
     items.length > 0 && (
-      <section className="card">
+      <section className="card" id="previstos" tabIndex={-1}>
         <h2>Lançamentos previstos ({items.length})</h2>
         <p className="hint">
           Edite a situação para Realizado quando confirmar o lançamento. Até lá, ele fica fora do saldo e da
@@ -225,7 +225,7 @@ function Screen({ uid }: { uid: string }) {
         {items.map(renderEntry)}
       </section>
     );
-  const expenseCount = entries.filter((e) => cats.some((c) => c.id === e.catId && c.isExpense)).length;
+  const payable = expenseTotal(filteredEntries(planned, year, month, true), cats);
   const portions = cats.map((cat) => ({ cat, total: categoryTotal(entries, cat.id) }));
   const allocated = sumMoney(portions.map((p) => p.total));
   const close = () => {
@@ -276,9 +276,16 @@ function Screen({ uid }: { uid: string }) {
               </a>
             </Metric>
             <Metric icon={<ArrowUpRight />} label="Despesas" value={money(costs)} tone="out">
-              <span>
-                {expenseCount} {expenseCount === 1 ? 'lançamento' : 'lançamentos'}
-              </span>
+              {!hidden && payable > 0 ? (
+                <a className="text-link" href="#previstos" onClick={(event) => {
+                  event.preventDefault();
+                  document.getElementById('previstos')?.focus();
+                }}>
+                  A pagar {money(payable)} <ChevronRight />
+                </a>
+              ) : (
+                <span>A pagar {money(payable)}</span>
+              )}
             </Metric>
             <Metric
               icon={<Percent />}

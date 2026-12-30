@@ -5,10 +5,10 @@ export function sumMoney(values: number[]) {
   return values.reduce((sum, value) => sum + Math.round(value * 100), 0) / 100;
 }
 
-export function filteredEntries(entries: Entry[], year: number, month: number) {
+export function filteredEntries(entries: Entry[], year: number, month: number, pending = false) {
   return entries.filter(
     (entry) =>
-      !entry.pending &&
+      !!entry.pending === pending &&
       (!entry.movement || entry.movement === 'deposit') &&
       entry.year === year &&
       (month === -1 || entry.month === month),
