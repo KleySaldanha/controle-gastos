@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import type { FinanceDocument } from '@/types/domain';
-import { InvestmentError, FinanceConflict, type FinanceChange } from './finance-changes';
+import { IncomeError, InvestmentError, FinanceConflict, type FinanceChange } from './finance-changes';
 import { saveFinance, watchFinance } from './finance-repository';
 
 // O componente pai usa a UID como key para descartar rascunhos ao trocar de conta.
@@ -47,7 +47,9 @@ export function useFinance(uid: string | undefined) {
     end: () => setOriginal(undefined),
     persist,
     message:
-      persist.error instanceof FinanceConflict || persist.error instanceof InvestmentError
+      persist.error instanceof FinanceConflict ||
+      persist.error instanceof InvestmentError ||
+      persist.error instanceof IncomeError
         ? persist.error.message
         : 'Não foi possível salvar. Confira a conexão e tente novamente.',
   };

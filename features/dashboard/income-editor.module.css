@@ -1,0 +1,49 @@
+.fields {
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+
+.fields label,
+.fields input,
+.fields select {
+  min-width: 0;
+}
+
+.period,
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(94px, 2fr);
+  gap: 12px;
+}
+
+.pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.preview {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+  font-size: 14px;
+}
+.preview strong {
+  color: var(--brand);
+}
+.preview p {
+  margin-top: 5px;
+}
+
+@media (max-width: 480px) {
+  .fields input,
+  .fields select {
+    font-size: 16px;
+    padding-inline: 8px;
+  }
+}
+
+@media (max-width: 350px) {
+  .pair,
+  .period {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

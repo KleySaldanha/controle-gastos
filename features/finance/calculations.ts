@@ -19,6 +19,44 @@ export function salaryAt(salary: FinanceDocument['salary'], year: number, month:
   return month === -1 ? sumMoney(Object.values(values)) : sumMoney([values[String(month)] ?? 0]);
 }
 
+function otherIncome(data: FinanceDocument, year: number, month: number, received: boolean) {
+  const matches = (data.incomes ?? []).filter(
+    (item) => item.year === year && (month === -1 || item.month === month) && item.received === received,
+  );
+  return sumMoney(matches.map((item) => item.value));
+}
+
+// Salários mantêm a regra original. Só recebimentos confirmados entram no saldo.
+export function incomeAt(data: FinanceDocument, year: number, month: number) {
+  return sumMoney([salaryAt(data.salary, year, month), otherIncome(data, year, month, true)]);
+}
+
+export function pendingAt(data: FinanceDocument, year: number, month: number) {
+  return otherIncome(data, year, month, false);
+}
+
+export function incomeGroups(data: FinanceDocument, year: number, field: 'category' | 'source') {
+  const groups = new Map<string, { name: string; values: number[] }>();
+  for (const item of data.incomes ?? []) {
+    if (!item.received || item.year !== year) continue;
+    const name =
+      item[field].trim().replace(/\s+/g, ' ') ||
+      (field === 'category' ? 'Sem categoria' : 'Sem fonte informada');
+    const key = name.toLocaleLowerCase('pt-BR');
+    const group = groups.get(key) ?? { name, values: Array(12).fill(0) };
+    group.values[item.month] = sumMoney([group.values[item.month], item.value]);
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR'));
+}
+
+export function monthlyIncomeAverage(data: FinanceDocument, year: number, today = new Date()) {
+  if (year > today.getFullYear()) return null;
+  const count = year === today.getFullYear() ? today.getMonth() + 1 : 12;
+  const cents = Array.from({ length: count }, (_, i) => Math.round(incomeAt(data, year, i) * 100));
+  return { count, value: Math.round(cents.reduce((sum, c) => sum + c, 0) / count) / 100 };
+}
+
 export function categoryTotal(entries: Entry[], categoryId: string) {
   return sumMoney(entries.filter((entry) => entry.catId === categoryId).map((entry) => entry.value));
 }

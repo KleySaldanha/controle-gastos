@@ -14,3 +14,15 @@ export const DEFAULT_CATEGORIES: Category[] = [
   { id: 'goals', name: 'Objetivos', color: '#0891B2', bg: '#E0F4F8', isExpense: true, subcats: ['Carro', 'Estudos'] },
   { id: 'invest', name: 'Investimentos', color: '#1D9E75', bg: '#E1F5EE', isExpense: false, subcats: ['Porquinho', 'Investimentos', 'Bitcoin', 'Caixinhas/Poupança'] },
 ];
+
+export const INCOME_CATEGORIES: string[] = [
+  'Trabalho extra',
+  'Aluguel',
+  'Comissões',
+  '13º salário',
+  'Férias',
+  'Participação nos lucros',
+  'Dividendos e juros',
+  'Outro salário',
+  'Outros',
+];

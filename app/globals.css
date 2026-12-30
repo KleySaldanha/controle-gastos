@@ -1503,3 +1503,13 @@ button.asset-share {
 .wallet-values > div:first-child h2 {
   color: var(--brand);
 }
+
+.empty > .row {flex-wrap:wrap;justify-content:center}
+.metric-note a.text-link {font-size:inherit;margin:-8px 0;white-space:normal;text-align:left}
+.metric strong a:hover {text-decoration:underline}
+@media (max-width: 560px){
+.page-heading .tools {min-width:0}
+.period select[aria-label="Ano"] {min-width:78px}
+.period select[aria-label="Mês"] {min-width:110px}
+.metric .row {overflow-wrap:anywhere}
+}

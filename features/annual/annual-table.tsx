@@ -7,6 +7,10 @@ import {
   currency,
   expenseTotal,
   filteredEntries,
+  incomeAt,
+  incomeGroups,
+  monthlyIncomeAverage,
+  pendingAt,
   salaryAt,
   sumMoney,
 } from '@/features/finance/calculations';
@@ -24,13 +28,24 @@ export function AnnualTable({
   const [table, setTable] = useState(false);
   const entries = MONTHS.map((_, i) => filteredEntries(data.entries, year, i));
   const salary = MONTHS.map((_, i) => salaryAt(data.salary, year, i));
+  const received = MONTHS.map((_, i) => incomeAt(data, year, i));
+  const pending = MONTHS.map((_, i) => pendingAt(data, year, i));
+  const average = monthlyIncomeAverage(data, year);
   const costs = entries.map((list) => expenseTotal(list, categories));
-  const net = salary.map((s, i) => sumMoney([s, -costs[i]]));
+  const net = received.map((s, i) => sumMoney([s, -costs[i]]));
   const total = sumMoney;
-  const rows = [
-    { name: 'Salário', values: salary },
+  const summary = [
+    { name: 'Recebimentos', values: received },
     { name: 'Despesas', values: costs },
     { name: 'Saldo', values: net },
+  ];
+  const rows = [
+    summary[0],
+    { name: '↳ Salário', values: salary },
+    ...incomeGroups(data, year, 'category').map((group) => ({ ...group, name: '↳ Receita · ' + group.name })),
+    { name: 'A receber', values: pending },
+    summary[1],
+    summary[2],
     ...categories.flatMap((c) => [
       { name: c.name, values: entries.map((list) => categoryTotal(list, c.id)) },
       ...c.subcats.map((sub) => ({
@@ -47,7 +62,7 @@ export function AnnualTable({
   return (
     <section className="card annual">
       <div className="annual-summary">
-        {rows.slice(0, 3).map((r) => (
+        {summary.map((r) => (
           <div key={r.name}>
             <small>
               {r.name} em {year}
@@ -56,6 +71,15 @@ export function AnnualTable({
           </div>
         ))}
       </div>
+      <p className="hint">
+        A receber em {year} · {currency(total(pending))}. Valores previstos ficam fora do saldo.
+      </p>
+      {average && (
+        <p className="hint">
+          Média mensal recebida · {currency(average.value)} em {average.count}{' '}
+          {average.count === 1 ? 'mês' : 'meses'} desde janeiro, incluindo meses sem renda.
+        </p>
+      )}
       <button className="mobile" aria-pressed={table} onClick={() => setTable(!table)}>
         {table ? 'Resumo por mês' : 'Comparar meses'}
       </button>
@@ -70,7 +94,7 @@ export function AnnualTable({
               </summary>
               {rows.map((r, j) => (
                 <div className="line" key={j}>
-                  <span>{r.name}</span>
+                  <span style={{ overflowWrap: 'anywhere' }}>{r.name}</span>
                   <b>{currency(r.values[i])}</b>
                 </div>
               ))}

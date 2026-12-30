@@ -1,9 +1,14 @@
-import type { Category, Entry, FinanceDocument } from '@/types/domain';
+import type { Category, Entry, FinanceDocument, Income } from '@/types/domain';
 
 export type FinanceChange = { confirmation?: string } & (
+  | { kind: 'income-add'; items: Income[] }
+  | { kind: 'income-edit'; before: Income; income: Income }
+  | { kind: 'income-delete'; before: Income }
+  | { kind: 'income-categories'; before: string[]; categories: string[] }
   | { kind: 'add'; entry: Entry }
   | { kind: 'edit'; before: Entry; entry: Entry }
   | { kind: 'delete'; before: Entry }
+  | { kind: 'salary-delete'; year: number; month: number; before: number }
   | { kind: 'salary'; year: number; months: number[]; before: Record<string, number>; value: number }
   | {
       kind: 'categories';
@@ -17,6 +22,102 @@ export class FinanceConflict extends Error {
   constructor() {
     super('Outra aba alterou estes dados. Nada foi salvo. Confira a versão atual antes de tentar novamente.');
   }
+}
+
+export class IncomeError extends Error {}
+
+const incomeFields = ['category', 'source', 'desc', 'year', 'month', 'value', 'received', 'series'] as const;
+
+function incomeKey(name: string) {
+  return name.normalize('NFC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR');
+}
+
+function checkIncome(item: Income, categories: readonly string[]) {
+  if (
+    typeof item.id !== 'string' ||
+    !item.id.trim() ||
+    (item.series !== undefined && (typeof item.series !== 'string' || !item.series.trim()))
+  ) {
+    throw new IncomeError('Identificador de recebimento inválido.');
+  }
+  if (
+    typeof item.source !== 'string' ||
+    !item.source.trim() ||
+    typeof item.desc !== 'string' ||
+    typeof item.received !== 'boolean'
+  ) {
+    throw new IncomeError('Confira a origem e os dados do recebimento.');
+  }
+  if (
+    !Number.isInteger(item.year) ||
+    item.year < 1 ||
+    item.year > 9999 ||
+    !Number.isInteger(item.month) ||
+    item.month < 0 ||
+    item.month > 11
+  ) {
+    throw new IncomeError('Confira o ano e o mês do recebimento.');
+  }
+  const cents = Math.round(item.value * 100);
+  if (!Number.isSafeInteger(cents) || cents <= 0 || cents / 100 !== item.value) {
+    throw new IncomeError('Informe um valor positivo com até duas casas decimais.');
+  }
+  if (!categories.includes(item.category)) throw new FinanceConflict();
+  // O Firestore não aceita valores undefined, inclusive no campo opcional de série.
+  const { id, category, source, desc, year, month, value, received, series } = item;
+  return { id, category, source, desc, year, month, value, received, ...(series ? { series } : {}) };
+}
+
+function checkIncomeList(incomes: Income[]) {
+  const ids = new Set<string>();
+  const series = new Map<string, Set<number>>();
+  for (const item of incomes) {
+    if (ids.has(item.id)) throw new FinanceConflict();
+    ids.add(item.id);
+    if (!item.series) continue;
+    const periods = series.get(item.series) ?? new Set<number>();
+    const key = item.year * 12 + item.month;
+    if (periods.has(key)) throw new IncomeError('Esta série já tem um recebimento nesse mês.');
+    periods.add(key);
+    if (periods.size > 120) throw new IncomeError('Use até 120 recebimentos por série.');
+    series.set(item.series, periods);
+  }
+  return { incomes };
+}
+
+function changeIncomeCategories(
+  current: FinanceDocument,
+  change: Extract<FinanceChange, { kind: 'income-categories' }>,
+  defaults: readonly string[],
+): Partial<FinanceDocument> {
+  const extras = current.incomeCategories ?? [];
+  const { before, categories } = change;
+  if (extras.length !== before.length || extras.some((name, i) => name !== before[i])) {
+    throw new FinanceConflict();
+  }
+  const names = new Set(defaults.map(incomeKey));
+  for (const name of categories) {
+    if (typeof name !== 'string' || !name.trim() || name !== name.trim()) {
+      throw new IncomeError('Informe o nome da categoria de recebimento.');
+    }
+    const key = incomeKey(name);
+    if (names.has(key)) throw new IncomeError('Já existe uma categoria de recebimento com esse nome.');
+    names.add(key);
+  }
+  const incomes = current.incomes ?? [];
+  const patch: Partial<FinanceDocument> = { incomeCategories: categories };
+  // A renomeação é posicional. Adicionar ou excluir nunca desloca referências pelo índice.
+  if (categories.length === extras.length) {
+    const renamed = new Map(extras.map((name, i) => [name, categories[i]]));
+    const updated = incomes.map((item) => {
+      const category = renamed.get(item.category);
+      return category && item.category !== category ? { ...item, category } : item;
+    });
+    if (updated.some((item, i) => item !== incomes[i])) patch.incomes = updated;
+  } else if (incomes.some((item) => extras.includes(item.category) && !categories.includes(item.category))) {
+    throw new IncomeError('Não é possível excluir uma categoria com recebimentos vinculados.');
+  }
+  return patch;
 }
 
 function linked(entry: Entry, categories: Category[]) {
@@ -49,10 +150,45 @@ function prepareChange(
   current: FinanceDocument,
   change: FinanceChange,
   defaults: Category[],
+  incomeDefaults: readonly string[] = [],
 ): Partial<FinanceDocument> {
   const categories = current.categories ?? defaults;
   const entries = current.entries;
   switch (change.kind) {
+    case 'income-categories':
+      return changeIncomeCategories(current, change, incomeDefaults);
+    case 'income-add': {
+      if (!change.items.length || change.items.length > 120) {
+        throw new IncomeError('Escolha entre 1 e 120 ocorrências.');
+      }
+      const validCategories = [...incomeDefaults, ...(current.incomeCategories ?? [])];
+      const batch = change.items.map((item) => checkIncome(item, validCategories));
+      return checkIncomeList([...(current.incomes ?? []), ...batch]);
+    }
+    case 'income-edit':
+    case 'income-delete': {
+      const incomes = current.incomes ?? [];
+      const { before } = change;
+      const matches = incomes.filter((item) => item.id === before.id);
+      if (matches.length !== 1 || incomeFields.some((key) => matches[0][key] !== before[key])) {
+        throw new FinanceConflict();
+      }
+      if (change.kind === 'income-delete')
+        return { incomes: incomes.filter((item) => item.id !== before.id) };
+      if (change.income.id !== before.id || change.income.series !== before.series)
+        throw new FinanceConflict();
+      const next = checkIncome(change.income, [...incomeDefaults, ...(current.incomeCategories ?? [])]);
+      return checkIncomeList(incomes.map((item) => (item.id === before.id ? next : item)));
+    }
+    case 'salary-delete': {
+      const { year, month, before } = change;
+      if (current.salary[year]?.[month] !== before) throw new FinanceConflict();
+      const values = { ...current.salary[year] };
+      delete values[month];
+      const salary: FinanceDocument['salary'] = { ...current.salary, [year]: values };
+      if (!Object.keys(values).length) delete salary[year];
+      return { salary };
+    }
     case 'salary': {
       const values = { ...current.salary[change.year] };
       for (const month of change.months) {
@@ -411,8 +547,9 @@ export function applyChange(
   current: FinanceDocument,
   change: FinanceChange,
   defaults: Category[],
+  incomeDefaults: readonly string[] = [],
 ): Partial<FinanceDocument> {
-  const patch = prepareChange(current, change, defaults);
+  const patch = prepareChange(current, change, defaults, incomeDefaults);
   if (patch.entries && change.kind !== 'categories') {
     const review = reviewEntries(current.entries, patch.entries);
     if (change.confirmation !== review?.token) throw new FinanceConflict();

@@ -25,6 +25,8 @@ import {
   filteredEntries,
   categoryTotal,
   salaryAt,
+  incomeAt,
+  pendingAt,
   sumMoney,
   expenseTotal,
   currency,
@@ -34,8 +36,10 @@ import { Shell, useGuard, Loading } from '@/features/ui/shell';
 import { CategoryIcon, usePreference, Dialog } from '@/features/ui/controls';
 import { AnnualTable } from '@/features/annual/annual-table';
 import { FinanceCharts } from '@/features/charts/finance-charts';
+import { Receipts, NewTransaction, ReceiptConfirmation, type Action } from './receipts';
+import { IncomeEditor } from './income-editor';
 import { Portfolio } from './portfolio';
-import { movements, Editors, type Editor } from './editors';
+import { movements, Editors } from './editors';
 import type { Category, Entry } from '@/types/domain';
 
 function subscribe(fn: () => void) {
@@ -53,26 +57,28 @@ function Screen({ uid }: { uid: string }) {
     () => '',
   );
   const view =
-    hash === '#investimentos'
-      ? 'investimentos'
-      : hash === '#anual'
-        ? 'anual'
-        : hash === '#graficos'
-          ? 'graficos'
-          : 'painel';
+    hash === '#recebimentos'
+      ? 'recebimentos'
+      : hash === '#investimentos'
+        ? 'investimentos'
+        : hash === '#anual'
+          ? 'anual'
+          : hash === '#graficos'
+            ? 'graficos'
+            : 'painel';
   const finance = useFinance(uid);
   const { data } = finance;
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth());
   const [compare, setCompare] = useState<number>();
-  const [editor, setEditor] = useState<Editor>();
+  const [editor, setEditor] = useState<Action>();
   const [all, setAll] = useState(false);
   const [query, setQuery] = useState('');
   const [hidden, toggle] = usePreference('private');
-  const [ask, setAsk] = useState<Editor>();
+  const [ask, setAsk] = useState<Action>();
   const [status, setStatus] = useState('');
-  function open(action: Editor) {
+  function open(action: Action) {
     if (hidden) {
       setAsk(action);
       return;
@@ -81,19 +87,7 @@ function Screen({ uid }: { uid: string }) {
     setStatus('');
     setEditor(action);
   }
-  const create = () =>
-    open(
-      view === 'investimentos'
-        ? {
-            kind: 'add',
-            movement: 'deposit',
-            cat:
-              data?.categories?.some((c) => c.id === 'invest' && c.subcats.length) === false
-                ? undefined
-                : 'invest',
-          }
-        : { kind: 'add' },
-    );
+  const create = () => open({ kind: 'choose' });
   useEffect(() => {
     if (hash === '#novo' && data) {
       const id = setTimeout(() => {
@@ -113,14 +107,20 @@ function Screen({ uid }: { uid: string }) {
   const cats = data.categories ?? DEFAULT_CATEGORIES;
   const entries = filteredEntries(data.entries, year, month);
   const salary = salaryAt(data.salary, year, month);
+  const income = incomeAt(data, year, month);
+  const pending = pendingAt(data, year, month);
+  const editMonth = month < 0 ? now.getMonth() : month;
+
   const costs = expenseTotal(entries, cats);
-  const balance = sumMoney([salary, -costs]);
+  const balance = sumMoney([income, -costs]);
   const years = Array.from(
     new Set([
       ...Array.from({ length: 20 }, (_, i) => now.getFullYear() - i - 1),
       now.getFullYear(),
       now.getFullYear() + 1,
+      year,
       ...data.entries.map((e) => e.year),
+      ...(data.incomes ?? []).map((i) => i.year),
       ...Object.keys(data.salary).map(Number),
     ]),
   ).sort((a, b) => b - a);
@@ -169,19 +169,29 @@ function Screen({ uid }: { uid: string }) {
     </div>
   );
   const header =
-    view === 'investimentos'
-      ? 'Investimentos'
-      : view === 'anual'
-        ? 'Visão anual'
-        : view === 'graficos'
-          ? 'Gráficos'
-          : 'Visão geral';
+    view === 'recebimentos'
+      ? 'Recebimentos'
+      : view === 'investimentos'
+        ? 'Investimentos'
+        : view === 'anual'
+          ? 'Visão anual'
+          : view === 'graficos'
+            ? 'Gráficos'
+            : 'Visão geral';
   const salaryButton = (
     <button className="subtle" onClick={() => open({ kind: 'salary' })}>
       <Pencil />
       {salary ? 'Editar salário' : 'Definir salário'}
     </button>
   );
+  const saved = () => {
+    setStatus(
+      editor?.kind === 'delete' || editor?.kind === 'remove-income' || editor?.kind === 'remove-salary'
+        ? 'Lançamento excluído.'
+        : 'Alterações salvas.',
+    );
+    close();
+  };
   const list = [...entries]
     .reverse()
     .filter(
@@ -201,6 +211,7 @@ function Screen({ uid }: { uid: string }) {
       open={open}
     />
   );
+  const expenseCount = entries.filter((e) => cats.some((c) => c.id === e.catId && c.isExpense)).length;
   const portions = cats.map((cat) => ({ cat, total: categoryTotal(entries, cat.id) }));
   const allocated = sumMoney(portions.map((p) => p.total));
   const close = () => {
@@ -219,6 +230,8 @@ function Screen({ uid }: { uid: string }) {
           <h2>Valores ocultos</h2>
           <button onClick={toggle}>Mostrar valores</button>
         </div>
+      ) : view === 'recebimentos' ? (
+        <Receipts key={year + '-' + month} data={data} year={year} month={month} open={open} />
       ) : view === 'investimentos' ? (
         <Portfolio
           entries={data.entries}
@@ -236,44 +249,43 @@ function Screen({ uid }: { uid: string }) {
           <section className="metrics" aria-label="Resumo financeiro">
             <Metric hero icon={<Wallet />} label="Saldo disponível" value={money(balance)}>
               <span>
-                {hidden ? 'Modo privativo' : balance < 0 ? 'Saldo negativo' : 'Salário menos despesas'}
+                {hidden ? 'Modo privativo' : balance < 0 ? 'Saldo negativo' : 'Recebido menos despesas'}
               </span>
             </Metric>
-            <Metric
-              icon={<ArrowDownLeft />}
-              label={month < 0 ? 'Salário anual' : 'Salário líquido'}
-              value={money(salary)}
-            >
-              {salaryButton}
+            <Metric icon={<ArrowDownLeft />} label="Recebimentos" value={money(income)} href="#recebimentos">
+              <a className="text-link" href="#recebimentos">
+                {!hidden && pending ? 'A receber ' + money(pending) : 'Ver entradas'}
+                <ChevronRight />
+              </a>
             </Metric>
             <Metric icon={<ArrowUpRight />} label="Despesas" value={money(costs)} tone="out">
               <span>
-                {entries.filter((e) => cats.some((c) => c.id === e.catId && c.isExpense)).length} lançamentos
+                {expenseCount} {expenseCount === 1 ? 'lançamento' : 'lançamentos'}
               </span>
             </Metric>
             <Metric
               icon={<Percent />}
-              label="Salário utilizado"
-              value={hidden ? '••••' : salary ? percentLabel(costs, salary) : '—'}
-              tone={costs > salary ? 'usage exceeded' : 'usage'}
+              label="Renda utilizada"
+              value={hidden ? '••••' : income ? percentLabel(costs, income) : '—'}
+              tone={costs > income ? 'usage exceeded' : 'usage'}
             >
-              {!hidden && salary > 0 ? (
+              {!hidden && income > 0 ? (
                 <progress
-                  value={Math.min(costs, salary)}
-                  max={salary}
-                  aria-label="Parcela do salário utilizada"
+                  value={Math.min(costs, income)}
+                  max={income}
+                  aria-label="Parcela da renda utilizada"
                 />
               ) : (
-                <span>{hidden ? 'Modo privativo' : 'Informe o salário'}</span>
+                <span>{hidden ? 'Modo privativo' : 'Sem recebimentos'}</span>
               )}
             </Metric>
           </section>
           {!hidden && balance < 0 && (
             <div className="notice row">
               <TriangleAlert />
-              {salary
-                ? 'Despesas acima do salário em ' + currency(-balance) + '.'
-                : 'Sem salário informado para o período. Registre sua renda para conferir o saldo.'}
+              {income
+                ? 'Despesas acima da renda em ' + currency(-balance) + '.'
+                : 'Sem recebimentos no período. Confira se há valores previstos.'}
             </div>
           )}
           <a
@@ -289,15 +301,18 @@ function Screen({ uid }: { uid: string }) {
           {!entries.length && (
             <section className="card empty">
               <ReceiptText />
-              <h2>Nenhum lançamento em {label(month, year)}</h2>
+              <h2>Nenhuma despesa ou aplicação em {label(month, year)}</h2>
               <p>
                 {data.entries.length
                   ? 'Escolha outro período ou registre um gasto.'
-                  : 'Comece definindo seu salário e registrando o primeiro gasto.'}
+                  : 'Registre uma entrada ou seu primeiro gasto.'}
               </p>
               <div className="row">
                 {!salary && salaryButton}
-                <button className="primary" onClick={create}>
+                <button className="subtle" onClick={() => open({ kind: 'income' })}>
+                  Novo recebimento
+                </button>
+                <button className="primary" onClick={() => open({ kind: 'add' })}>
                   <Plus />
                   Registrar primeiro gasto
                 </button>
@@ -471,24 +486,50 @@ function Screen({ uid }: { uid: string }) {
           </div>
         </Dialog>
       )}
-      {editor && !hidden && (
-        <Editors
-          finance={finance}
-          editor={editor}
-          month={month === -1 ? now.getMonth() : month}
-          year={year}
-          saved={() => {
-            setStatus(editor.kind === 'delete' ? 'Lançamento excluído.' : 'Alterações salvas.');
-            close();
-          }}
-          close={close}
-        />
-      )}
+      {editor &&
+        !hidden &&
+        (editor.kind === 'choose' ? (
+          <NewTransaction
+            open={open}
+            close={close}
+            investmentCategory={cats.find((c) => c.id === 'invest' && c.subcats.length)?.id}
+          />
+        ) : editor.kind === 'income' ? (
+          <IncomeEditor
+            finance={finance}
+            year={year}
+            month={editMonth}
+            item={editor.item}
+            saved={(item) => {
+              setYear(item.year);
+              if (month !== -1) setMonth(item.month);
+              setCompare(undefined);
+              saved();
+              if (view !== 'recebimentos') {
+                window.location.hash = 'recebimentos';
+                window.scrollTo(0, 0);
+              }
+            }}
+            close={close}
+          />
+        ) : 'item' in editor ? (
+          <ReceiptConfirmation action={editor} finance={finance} close={close} saved={saved} />
+        ) : (
+          <Editors
+            finance={finance}
+            editor={editor}
+            month={editor.kind === 'salary' ? (editor.month ?? editMonth) : editMonth}
+            year={year}
+            saved={saved}
+            close={close}
+          />
+        ))}
     </Shell>
   );
 }
 function Metric({
   hero,
+  href,
   label,
   value,
   icon,
@@ -496,6 +537,7 @@ function Metric({
   tone = '',
 }: {
   hero?: boolean;
+  href?: string;
   label: string;
   value: string;
   icon: ReactNode;
@@ -508,7 +550,15 @@ function Metric({
         {icon}
         {label}
       </div>
-      <strong>{value}</strong>
+      <strong>
+        {href ? (
+          <a href={href} aria-label={label + ' ' + value}>
+            {value}
+          </a>
+        ) : (
+          value
+        )}
+      </strong>
       <div className="metric-note">{children}</div>
     </article>
   );
@@ -522,7 +572,7 @@ function EntryRow({
   entry: Entry;
   cat?: Category;
   amount: string;
-  open: (action: Editor) => void;
+  open: (action: Action) => void;
 }) {
   return (
     <div className="entry">

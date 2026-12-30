@@ -10,6 +10,10 @@ import {
   filteredEntries,
   percentLabel,
   salaryAt,
+  incomeAt,
+  pendingAt,
+  incomeGroups,
+  monthlyIncomeAverage,
   sumMoney,
 } from '@/features/finance/calculations';
 import { usePreference } from '@/features/ui/controls';
@@ -134,6 +138,20 @@ export function FinanceCharts({
     blue = dark ? '#87bffa' : '#285bb4';
   const monthly = MONTHS.map((_, i) => filteredEntries(data.entries, year, i));
   const salary = MONTHS.map((_, i) => salaryAt(data.salary, year, i));
+  const received = MONTHS.map((_, i) => incomeAt(data, year, i));
+  const pending = MONTHS.map((_, i) => pendingAt(data, year, i));
+  const totalIncome = incomeAt(data, year, month);
+  const average = monthlyIncomeAverage(data, year);
+  const sources = [
+    { name: 'Salário mensal', value: salaryAt(data.salary, year, month), color: green },
+    ...incomeGroups(data, year, 'source').map(({ name, values }) => ({
+      name,
+      value: month === -1 ? sumMoney(values) : values[month],
+      color: blue,
+    })),
+  ]
+    .filter((source) => source.value > 0)
+    .sort((a, b) => b.value - a.value);
   const expenses = monthly.map((list) => expenseTotal(list, categories));
   const lines = categories.map((c) => ({
     name: c.name,
@@ -153,9 +171,9 @@ export function FinanceCharts({
   return (
     <div className="plots">
       <article className="card">
-        <h2>Distribuição · {month === -1 ? year : MONTHS[month]}</h2>
+        <h2>Alocações · {month === -1 ? year : MONTHS[month]}</h2>
         <p className="hint">
-          Total alocado de {currency(sum)}, incluindo investimentos. Os demais gráficos mostram {year}.
+          Total alocado de {currency(sum)}, incluindo investimentos. As séries mensais mostram {year}.
         </p>
         {sum ? (
           totals.map(({ c, value }) => (
@@ -180,11 +198,57 @@ export function FinanceCharts({
           <p>Sem lançamentos neste período.</p>
         )}
       </article>
+      <article className="card">
+        <h2>Recebimentos por fonte pagadora · {month === -1 ? year : MONTHS[month]}</h2>
+        <p className="hint">
+          Recebido no período · {currency(totalIncome)}. A receber · {currency(pendingAt(data, year, month))}.
+        </p>
+        {sources.length ? (
+          sources.map(({ name, value, color }, index) => (
+            <div className="bar-row" key={index}>
+              <div className="line">
+                <span style={{ overflowWrap: 'anywhere' }}>{name}</span>
+                <b>
+                  {currency(value)} · {percentLabel(value, totalIncome)}
+                </b>
+              </div>
+              <div>
+                <i style={{ background: color, width: (100 * value) / totalIncome + '%' }} />
+              </div>
+            </div>
+          ))
+        ) : (
+          <p>Nenhum recebimento confirmado neste período.</p>
+        )}
+        <p className="hint">
+          {average ? (
+            <>
+              Média mensal recebida em {year} · {currency(average.value)} em {average.count}{' '}
+              {average.count === 1 ? 'mês' : 'meses'} desde janeiro, incluindo meses sem renda.
+            </>
+          ) : (
+            'Média indisponível para anos futuros.'
+          )}
+        </p>
+      </article>
       <Plot title="Evolução por categoria" lines={lines} />
       <Plot
-        title="Salário e despesas"
+        title="Evolução da renda"
         lines={[
-          { name: 'Salário', data: salary, color: green, bar: true },
+          { name: 'Recebimentos', data: received, color: green },
+          { name: 'Salário', data: salary, color: blue },
+          {
+            name: 'Outras receitas recebidas',
+            data: received.map((v, i) => sumMoney([v, -salary[i]])),
+            color: orange,
+          },
+          { name: 'A receber', data: pending, color: dark ? '#bfabff' : '#7446b8', bar: true },
+        ]}
+      />
+      <Plot
+        title="Recebimentos e despesas"
+        lines={[
+          { name: 'Recebimentos', data: received, color: green, bar: true },
           { name: 'Despesas', data: expenses, color: orange, bar: true },
         ]}
       />
@@ -193,7 +257,7 @@ export function FinanceCharts({
         lines={[
           {
             name: 'Saldo em reais',
-            data: salary.map((s, i) => sumMoney([s, -expenses[i]])),
+            data: received.map((s, i) => sumMoney([s, -expenses[i]])),
             color: green,
             bar: true,
           },

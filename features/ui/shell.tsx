@@ -2,6 +2,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   LayoutDashboard,
+  TrendingUp,
+  Banknote,
   ChartColumn,
   CalendarDays,
   Shapes,
@@ -21,12 +23,12 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/features/auth/auth-provider';
 import { Brand, Dialog, Theme, usePreference } from './controls';
 
-import { TrendingUp } from 'lucide-react';
 const links = [
   ['painel', 'Painel', LayoutDashboard],
   ['anual', 'Anual', CalendarDays],
   ['graficos', 'Gráficos', ChartColumn],
-  ['investimentos','Investimentos',TrendingUp],
+  ['recebimentos', 'Recebimentos', Banknote],
+  ['investimentos', 'Investimentos', TrendingUp],
   ['categorias', 'Categorias', Shapes],
   ['perfil', 'Perfil', UserRound],
   ['admin', 'Usuários', Users],
@@ -53,8 +55,9 @@ export function Shell({
   const name = profile?.name || user?.email || 'Minha conta';
   const nav = links
     .filter(([key]) => key !== 'admin' || profile?.role === 'admin')
-    .map(([key, label, Icon], i) => {
-      const href = i < 4 ? '/dashboard/#' + key : '/' + key;
+    .map(([key, label, Icon]) => {
+      const dashboard = ['painel', 'anual', 'graficos', 'investimentos', 'recebimentos'].includes(key);
+      const href = dashboard ? '/dashboard/#' + key : '/' + key;
       const content = (
         <>
           <Icon />
@@ -62,7 +65,7 @@ export function Shell({
         </>
       );
       const current = active === key ? 'page' : undefined;
-      return i < 4 ? (
+      return dashboard ? (
         <a
           key={key}
           href={create ? '#' + key : '/controle-gastos' + href}
@@ -90,11 +93,7 @@ export function Shell({
       );
     });
   const exit = (
-    <button
-      onClick={() => void logout().then(() => router.replace('/login'))}
-      aria-label="Sair"
-      title="Sair"
-    >
+    <button onClick={() => void logout().then(() => router.replace('/login'))} aria-label="Sair" title="Sair">
       <LogOut />
       <span>Sair</span>
     </button>
@@ -118,9 +117,9 @@ export function Shell({
         <Brand />
         <nav aria-label="Principal">
           <small>Finanças</small>
-          {nav.slice(0, 5)}
+          {nav.slice(0, 6)}
           <small>Conta</small>
-          {nav.slice(5)}
+          {nav.slice(6)}
         </nav>
         <div className="side-end">
           <Link href="/perfil" className="identity" title={name}>

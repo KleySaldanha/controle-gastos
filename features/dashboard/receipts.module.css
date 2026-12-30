@@ -1,0 +1,147 @@
+.root {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wrap,
+.overview,
+.choices {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.overview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.overview strong {
+  font-size: clamp(17px, 1.5vw, 24px);
+  letter-spacing: -0.035em;
+}
+.overview small,
+.record small,
+.choices small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  margin: 3px 0;
+  font-weight: 500;
+}
+.overview > div:first-child strong,
+.record .received {
+  color: var(--brand);
+}
+.overview > div:last-child strong,
+.record .expected {
+  color: var(--brown);
+}
+.head,
+.actions,
+.filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.head {
+  justify-content: space-between;
+}
+.head p {
+  margin: 4px 0;
+}
+.actions button {
+  max-width: 100%;
+  white-space: normal;
+}
+.filters {
+  margin: 16px 0;
+}
+.filters label {
+  flex: 1 1 260px;
+  margin: 0;
+  min-width: 0;
+}
+.filters select {
+  flex: 0 1 155px;
+}
+.record {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(120px, auto) 280px;
+  gap: 16px;
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.record .actions {
+  justify-content: flex-end;
+  gap: 5px;
+}
+.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.choices button {
+  text-align: left;
+  justify-content: flex-start;
+  min-height: 72px;
+  padding: 14px;
+  gap: 16px;
+}
+.choices button > svg:first-child {
+  color: var(--brand);
+  width: 24px;
+  height: 24px;
+}
+.choices button:nth-child(2) > svg:first-child {
+  color: var(--danger);
+}
+.choices button:nth-child(3) > svg:first-child {
+  color: var(--blue);
+}
+.choices button > svg:last-child {
+  margin-left: auto;
+  color: var(--muted);
+}
+.choices small {
+  white-space: normal;
+}
+@media (max-width: 1050px) {
+  .overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .record {
+    grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+    gap: 6px 12px;
+  }
+  .record .actions {
+    grid-column: 1/-1;
+  }
+  .record .actions button:first-child:not(:only-child) {
+    margin-right: auto;
+  }
+}
+@media (max-width: 535px) {
+  .root {
+    gap: 12px;
+  }
+  .overview {
+    gap: 15px;
+  }
+  .head .actions,
+  .filters select {
+    flex: 1 1 100%;
+  }
+  .head .actions {
+    justify-content: space-between;
+  }
+  .head .actions button {
+    font-size: 13px;
+  }
+  .head .actions button:last-child {
+    flex: 1 1 150px;
+  }
+  .record .actions button {
+    font-size: 12px;
+  }
+}

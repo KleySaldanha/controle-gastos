@@ -20,7 +20,7 @@ export const movements = {
   closing: 'Saldo final do mês',
 };
 export type Editor =
-  | { kind: 'salary' }
+  | { kind: 'salary'; month?: number }
   | { kind: 'add'; cat?: string; month?: number; movement?: Movement; asset?: string }
   | { kind: 'edit' | 'delete'; entry: Entry };
 export function Editors({

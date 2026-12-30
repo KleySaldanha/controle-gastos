@@ -1,12 +1,12 @@
 # Controle de Gastos
 
-Acompanhe quanto do salário já foi comprometido, para onde foi o dinheiro e quanto os investimentos renderam. Uma aplicação pode entrar no orçamento e na carteira com um único lançamento.
+Acompanhe quanto da renda já foi comprometida, para onde foi o dinheiro e quanto os investimentos renderam. Uma aplicação pode entrar no orçamento e na carteira com um único lançamento.
 
 **[Abrir o aplicativo](https://kleysaldanha.github.io/controle-gastos/)** · [Ver publicações](https://github.com/KleySaldanha/controle-gastos/actions/workflows/deploy.yml) · [Versão do pacote 2.0.0](package.json)
 
-[Guia de uso](#guia-de-uso) · [Investimentos](#investimentos) · [Desenvolvimento](#desenvolvimento) · [Arquitetura](#arquitetura) · [Testes](#testes) · [Publicação](#publicacao) · [Agentes](#agentes) · [Histórico](#historico)
+[Guia de uso](#guia-de-uso) · [Recebimentos](#recebimentos) · [Investimentos](#investimentos) · [Desenvolvimento](#desenvolvimento) · [Arquitetura](#arquitetura) · [Testes](#testes) · [Publicação](#publicacao) · [Agentes](#agentes) · [Histórico](#historico)
 
-![Painel de dezembro com salário de R$ 6.500, despesas de R$ 3.100 e saldo de R$ 3.400](docs/imagens/painel.png)
+![Painel de dezembro com R$ 7.000 recebidos, R$ 3.100 de despesas e saldo de R$ 3.900](docs/imagens/painel.png)
 
 *Todas as capturas usam uma conta fictícia nos emuladores do Firebase. As telas de celular foram obtidas no Chrome com toque e resolução de 390 × 860.*
 
@@ -15,12 +15,26 @@ Acompanhe quanto do salário já foi comprometido, para onde foi o dinheiro e qu
 ### Primeiro acesso e orçamento mensal
 
 1. Em **Criar conta**, informe nome, e-mail e senha. Se já tiver cadastro, entre com e-mail e senha. A tela de entrada também permite solicitar a recuperação da senha por e-mail.
-2. No **Painel**, escolha o ano e o mês e use **Definir salário**. A opção de aplicar ao ano repete o valor mensal nos 12 meses e pode substituir salários já cadastrados. Para alterar só um mês, selecione esse mês antes de editar.
-3. Use **Novo lançamento** ou o botão **+** no celular. Escolha categoria, subcategoria e tipo. Confira mês e valor em reais antes de salvar. A descrição é opcional.
+2. Em **Recebimentos**, escolha o ano e o mês. Se tiver salário, use **Definir salário**. A opção de aplicar ao ano repete o valor mensal nos 12 meses e pode substituir salários já cadastrados. Para alterar só um mês, selecione esse mês antes de editar.
+3. Use **Novo lançamento** ou o botão **+** no celular. Escolha **Recebimento**, **Despesa** ou **Investimento** e preencha os campos do formulário. Confira mês e valor em reais antes de salvar. A descrição é opcional.
 4. Em **Mais recentes**, use **Ver todos** para pesquisar. O lápis edita e a lixeira solicita confirmação. Se outra aba tiver alterado o mesmo registro, revise os dados atuais antes de confirmar.
 5. Compare períodos no painel ou escolha todos os meses para somar o ano. O botão do olho oculta valores e o botão de tema alterna entre claro e escuro.
 
-### Categorias
+### Recebimentos
+
+No painel, toque no valor de **Recebimentos** para abrir as entradas do período. A tela também está no menu lateral e em **Mais → Recebimentos** no celular.
+
+![Resumo dos recebimentos, com salário, trabalho extra e aluguel previsto](docs/imagens/recebimentos.png)
+
+1. O salário principal já cadastrado continua sendo contabilizado automaticamente. Você pode editá-lo, repetir o valor nos 12 meses ou excluir apenas o mês selecionado. Não o registre de novo em **Outro salário**.
+2. Use **Novo recebimento** para inserir cada renda adicional, mesmo em um mês sem salário. Informe categoria, fonte pagadora, valor, mês e ano. A descrição é opcional. Em **Gerenciar categorias**, crie ou renomeie suas próprias categorias. Itens em uso não podem ser excluídos.
+3. Escolha **Recebido** se o dinheiro já entrou ou **Previsto** se ainda estiver esperando. Valores previstos aparecem em **A receber** e ficam fora do saldo. Use **Marcar como recebido** para confirmar a entrada ou **Voltar para previsto** para desfazer essa confirmação.
+4. Para uma série mensal ou anual, defina o mês e o ano limite. A prévia mostra a quantidade e o valor total. São até 120 ocorrências por série. A situação escolhida vale para a primeira, e as demais ficam previstas. Edições e exclusões afetam só a ocorrência selecionada.
+5. Use a busca e o filtro de situação para localizar valores. O resumo mantém os totais do período. Em **Todos os meses**, cada ocorrência e cada salário aparecem no respectivo mês.
+
+**Dividendos e juros.** Registre como renda somente valores efetivamente pagos em conta. Ganhos mantidos na carteira e resgates não geram recebimentos automáticos. A conferência de lançamentos manuais cabe a quem registra.
+
+### Categorias de despesas e aplicações
 
 No celular, abra **Mais → Categorias**. Crie a categoria, escolha a cor e adicione pelo menos uma subcategoria para lançar valores. Use as setas para ordenar. Renomear uma subcategoria atualiza os lançamentos vinculados em todos os períodos. A exclusão de itens com histórico é bloqueada.
 
@@ -38,18 +52,18 @@ Esses padrões também valem para as categorias originais de contas antigas sem 
 
 ### Como conferir o painel
 
-No exemplo de dezembro, os gastos fixos de R$ 1.695, os variáveis de R$ 905 e a aplicação de R$ 500 na reserva totalizam **R$ 3.100 de despesas**. Com salário de R$ 6.500, o saldo disponível é **R$ 3.400** e o comprometimento é **47,7%**.
+No exemplo de dezembro, os gastos fixos de R$ 1.695, os variáveis de R$ 905 e a aplicação de R$ 500 na reserva totalizam **R$ 3.100 de despesas**. Somando R$ 6.500 de salário e R$ 500 de trabalho extra, os recebimentos são R$ 7.000. O saldo disponível é **R$ 3.900** e o comprometimento é **44,3%**. O aluguel previsto de R$ 800 ainda não entra nessa conta.
 
-A aplicação de R$ 300 no Tesouro Selic pertence à categoria Investimentos e fica fora das despesas. Ela entra no **total alocado**, que também resulta em R$ 3.400 neste exemplo. Os dois indicadores coincidem por acaso. O saldo disponível é salário menos despesas, enquanto o total alocado soma os lançamentos de todas as categorias.
+A aplicação de R$ 300 no Tesouro Selic pertence à categoria Investimentos e fica fora das despesas. Ela entra no **total alocado**, que soma R$ 3.400. O saldo disponível é o total recebido menos as despesas.
 
 ### Visão anual e gráficos
 
 | Anual | Gráficos | Investimentos |
 | :---: | :---: | :---: |
-| ![Resumo anual com os saldos de cada mês](docs/imagens/anual.png) | ![Distribuição das alocações e evolução por categoria](docs/imagens/graficos.png) | ![Carteira em tema escuro com dois fechamentos completos](docs/imagens/investimentos.png) |
+| ![Resumo anual com os saldos de cada mês](docs/imagens/anual.png) | ![Distribuição das alocações e recebimentos por fonte](docs/imagens/graficos.png) | ![Carteira em tema escuro com dois fechamentos completos](docs/imagens/investimentos.png) |
 
-- **Anual** reúne salário, despesas e saldo dos 12 meses. Expanda um mês no celular ou use **Comparar meses** para ver a tabela por categoria e subcategoria.
-- **Gráficos** apresenta a distribuição do período selecionado e as séries anuais de categorias, salário, despesas e saldo. Abra **Consultar valores por mês** para ler os números em tabela.
+- **Anual** reúne salário, outras receitas, valores previstos, despesas e saldo dos 12 meses. Expanda um mês no celular ou use **Comparar meses** para ver a tabela por categoria e subcategoria.
+- **Gráficos** mostra a participação de cada fonte pagadora, a evolução da renda, o comparativo com despesas e o saldo mensal. A média usa os meses decorridos desde janeiro, incluindo o mês atual e meses sem renda. Para anos anteriores, considera os 12 meses. Não há média para anos futuros. Abra **Consultar valores por mês** para ler os números em tabela.
 - **Alocações na categoria Investimentos** acompanha o acumulado dessa categoria no ano. Para ver ganhos, perdas e aplicações de outras categorias, abra **Investimentos**.
 
 ### Perfil e administração
@@ -154,7 +168,7 @@ tests/                     Regras financeiras e concorrência
 .github/workflows/         Validação e publicação
 ```
 
-A [raiz](app/page.tsx) direciona a sessão para login ou painel. As telas Anual, Gráficos e Investimentos compartilham o [dashboard](features/dashboard/dashboard-client.tsx) e usam os fragmentos `#anual`, `#graficos` e `#investimentos`. O [layout](app/layout.tsx) monta os [provedores](providers/app-providers.tsx).
+A [raiz](app/page.tsx) direciona a sessão para login ou painel. As telas Anual, Gráficos, Recebimentos e Investimentos compartilham o [dashboard](features/dashboard/dashboard-client.tsx) e usam os fragmentos `#anual`, `#graficos`, `#recebimentos` e `#investimentos`. O [layout](app/layout.tsx) monta os [provedores](providers/app-providers.tsx).
 
 ### Modelo de dados
 
@@ -164,6 +178,8 @@ O UID vem do Firebase Authentication. O Firestore guarda dois documentos por usu
 | --- | --- |
 | `users/{uid}` | `name`, `email`, `role`, `active` e `createdAt`. Nas regras, a ausência de papel equivale a usuário comum e a ausência de situação equivale a ativo. |
 | `data/{uid}.salary` | Mapa de ano e mês para salário mensal em reais. Janeiro é `0`, dezembro é `11`. O filtro `-1` representa o ano inteiro somente na interface. |
+| `data/{uid}.incomes` | Lista opcional de entradas adicionais com `id`, `category`, `source`, `desc`, `year`, `month`, `value`, `received` e `series` opcional. Cada ocorrência tem seu próprio ID. O lote é gravado em uma transação. |
+| `data/{uid}.incomeCategories` | Nomes das categorias personalizadas de entrada. Renomear atualiza as referências. Documentos antigos sem esses campos continuam válidos. |
 | `data/{uid}.categories` | Lista opcional com `id`, `name`, `color`, `bg`, `isExpense`, `defaultDeposit` opcional e `subcats`. Campo ausente usa os [padrões](features/finance/constants.ts). Uma lista vazia permanece vazia. |
 | `data/{uid}.entries` | Lista com `id`, `year`, `month`, `catId`, `subcat`, `desc` e `value` em reais. A categoria é referenciada pelo ID e a subcategoria pelo nome. |
 | `entries[].movement` e `asset` | Campos opcionais. `opening`, `deposit`, `withdraw` e `closing` representam abertura, aplicação, resgate e fechamento. Tipo vazio ou ausente indica lançamento comum. |
