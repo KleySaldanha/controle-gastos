@@ -7,10 +7,13 @@ import { applyChange, type FinanceChange } from './finance-changes';
 function normalize(raw: DocumentData = {}): FinanceDocument {
   return {
     entries: raw.entries ?? [],
+    salaryPending: raw.salaryPending ?? {},
     salary: raw.salary ?? {},
     ...(raw.categories !== undefined ? { categories: raw.categories } : {}),
     ...(raw.incomes !== undefined ? { incomes: raw.incomes } : {}),
-    ...(raw.incomeCategories !== undefined ? { incomeCategories: raw.incomeCategories } : {}),
+    ...(raw.incomeCategories !== undefined
+      ? { incomeCategories: raw.incomeCategories.filter((name: string) => name !== 'Salário') }
+      : {}),
   };
 }
 

@@ -1,11 +1,13 @@
 'use client';
 import { useState, type FormEvent } from 'react';
+import { RecurrenceFields, useRecurrence } from './recurrence';
 import Link from 'next/link';
 import { Actions, Dialog } from '@/features/ui/controls';
 import { DEFAULT_CATEGORIES, MONTHS, defaultsToDeposit } from '@/features/finance/constants';
 import { currency } from '@/features/finance/calculations';
 import {
   FinanceConflict,
+  IncomeError,
   InvestmentError,
   investmentReview,
   type FinanceChange,
@@ -23,6 +25,11 @@ export type Editor =
   | { kind: 'salary'; month?: number }
   | { kind: 'add'; cat?: string; month?: number; movement?: Movement; asset?: string }
   | { kind: 'edit' | 'delete'; entry: Entry };
+function entryId() {
+  const [high, low] = crypto.getRandomValues(new Uint32Array(2));
+  return (high & 0xfffff) * 2 ** 32 + low + 1;
+}
+
 export function Editors({
   editor,
   finance,
@@ -50,6 +57,7 @@ export function Editors({
     editor.kind === 'add' ? editor.movement : (item?.movement ?? ''),
   );
   const [asset, setAsset] = useState(item?.asset ?? (editor.kind === 'add' ? editor.asset : undefined) ?? '');
+  const [salaryPending, setSalaryPending] = useState(!!data?.salaryPending?.[year]?.[month]);
   const [scope, setScope] = useState('month');
   const [reviewed, setReviewed] = useState(false);
   const [amount, setAmount] = useState(
@@ -62,6 +70,11 @@ export function Editors({
   );
   const selected = available.find((c) => c.id === cat);
   const movement = chosenMovement ?? (defaultsToDeposit(selected) ? 'deposit' : '');
+  const [planned, setPlanned] = useState(!!item?.pending);
+  const repeatable = movement !== 'opening' && movement !== 'closing';
+  const canRepeat = editor.kind === 'add' && repeatable;
+  const plan = useRecurrence(year * 12 + period, amount, canRepeat);
+  const repeatError = plan.recurring ? plan.error : '';
   const [pending, setPending] = useState<{ change: FinanceChange; warnings: string[] }>();
   const [previewError, setPreviewError] = useState('');
   const busy = persist.isPending;
@@ -72,20 +85,33 @@ export function Editors({
   const months = scope === 'year' ? MONTHS.map((_, i) => i) : [month];
   const existing = months.filter((i) => data?.salary[year]?.[i] !== undefined);
   const missing = !!item && !current;
-  const changedMonths = months.filter((i) => latest?.salary[year]?.[i] !== data?.salary[year]?.[i]);
-  const blocked = !salary && !deleting && (!selected || !selected.subcats.includes(sub));
+  const changedMonths = months.filter(
+    (i) =>
+      latest?.salary[year]?.[i] !== data?.salary[year]?.[i] ||
+      !!latest?.salaryPending?.[year]?.[i] !== !!data?.salaryPending?.[year]?.[i],
+  );
+  const blocked = !salary && !deleting && (!!repeatError || !selected || !selected.subcats.includes(sub));
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!data || busy || conflict || missing || blocked) return;
     const before = data.entries.find((e) => e.id === item?.id);
     const value = Number(amount);
     let change: FinanceChange;
-    if (salary) change = { kind: 'salary', value, year, months, before: data.salary[year] ?? {} };
+    if (salary)
+      change = {
+        kind: 'salary',
+        value,
+        year,
+        months,
+        pending: salaryPending,
+        beforePending: data.salaryPending?.[year] ?? {},
+        before: data.salary[year] ?? {},
+      };
     else if (deleting && before) change = { kind: 'delete', before };
     else {
-      const [high, low] = crypto.getRandomValues(new Uint32Array(2));
       const entry = {
-        id: item?.id ?? (high & 0xfffff) * 2 ** 32 + low + 1,
+        id: item?.id ?? entryId(),
+        pending: repeatable && planned,
         year: item?.year ?? year,
         movement,
         asset: movement ? asset.trim() : '',
@@ -95,7 +121,14 @@ export function Editors({
         desc: desc.trim(),
         value,
       };
-      change = before ? { kind: 'edit', before, entry } : { kind: 'add', entry };
+      if (plan.recurring) {
+        change = {
+          kind: 'add-series',
+          entry: { ...entry, series: crypto.randomUUID() },
+          step: plan.step,
+          ids: Array.from({ length: plan.count }, (_, i) => (i ? entryId() : entry.id)),
+        };
+      } else change = before ? { kind: 'edit', before, entry } : { kind: 'add', entry };
     }
     setPreviewError('');
     try {
@@ -105,7 +138,12 @@ export function Editors({
         return;
       }
     } catch (error) {
-      if (!(error instanceof InvestmentError || error instanceof FinanceConflict)) throw error;
+      if (!(
+        error instanceof IncomeError ||
+        error instanceof InvestmentError ||
+        error instanceof FinanceConflict
+      ))
+        throw error;
       setPreviewError(error.message);
       return;
     }
@@ -119,12 +157,15 @@ export function Editors({
       }
       if (desc === item.desc) setDesc(current.desc);
       if (Number(amount) === item.value) setAmount(String(current.value));
+      if (planned === !!item.pending) setPlanned(!!current.pending);
       if (period === item.month) setPeriod(current.month);
       if (cat === item.catId && sub === item.subcat) {
         setCat(current.catId);
         setSub(current.subcat);
       }
     }
+    if (salary && salaryPending === !!data?.salaryPending?.[year]?.[month])
+      setSalaryPending(!!latest?.salaryPending?.[year]?.[month]);
     finance.rebase();
     setReviewed(true);
   }
@@ -175,6 +216,16 @@ export function Editors({
           {salary ? (
             <>
               <label>
+                Situação
+                <select
+                  value={salaryPending ? 'pending' : 'received'}
+                  onChange={(e) => setSalaryPending(e.target.value === 'pending')}
+                >
+                  <option value="pending">Previsto</option>
+                  <option value="received">Recebido</option>
+                </select>
+              </label>
+              <label>
                 Aplicar em
                 <select value={scope} onChange={(e) => setScope(e.target.value)}>
                   <option value="month">
@@ -185,7 +236,7 @@ export function Editors({
               </label>
               {scope === 'year' && (
                 <p className="notice">
-                  O valor mensal será repetido nos 12 meses de {year}.
+                  O valor e a situação serão repetidos nos 12 meses de {year}.
                   {existing.length > 0 &&
                     ' Substituirá valores de ' + existing.map((m) => MONTHS[m]).join(', ') + '.'}
                 </p>
@@ -318,6 +369,22 @@ export function Editors({
               </select>
             </label>
           )}
+          {!salary && !deleting && repeatable && (
+            <label>
+              Situação
+              <select
+                name="entry-status"
+                value={planned ? 'expected' : 'done'}
+                onChange={(e) => setPlanned(e.target.value === 'expected')}
+              >
+                <option value="done">Realizado</option>
+                <option value="expected">Previsto</option>
+              </select>
+            </label>
+          )}
+          {canRepeat && <RecurrenceFields prefix="entry" plan={plan} error={repeatError} />}
+          {repeatError && <p role="alert">{repeatError}</p>}
+          {item?.series && <small>Apenas esta ocorrência será alterada.</small>}
           {previewError && <p role="alert">{previewError}</p>}
           {missing ? (
             <p role="alert">Este lançamento foi excluído em outra aba. Feche para atualizar a lista.</p>
@@ -329,7 +396,13 @@ export function Editors({
                   <p>
                     {salary
                       ? changedMonths
-                          .map((m) => MONTHS[m] + ': ' + currency(latest?.salary[year]?.[m] ?? 0))
+                          .map(
+                            (m) =>
+                              MONTHS[m] +
+                              ': ' +
+                              currency(latest?.salary[year]?.[m] ?? 0) +
+                              (latest?.salaryPending?.[year]?.[m] ? ' (previsto)' : ' (recebido)'),
+                          )
                           .join(' · ')
                       : current
                         ? 'Versão atual: ' +

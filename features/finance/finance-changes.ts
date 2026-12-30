@@ -6,10 +6,19 @@ export type FinanceChange = { confirmation?: string } & (
   | { kind: 'income-delete'; before: Income }
   | { kind: 'income-categories'; before: string[]; categories: string[] }
   | { kind: 'add'; entry: Entry }
+  | { kind: 'add-series'; entry: Entry; step: number; ids: number[] }
   | { kind: 'edit'; before: Entry; entry: Entry }
   | { kind: 'delete'; before: Entry }
-  | { kind: 'salary-delete'; year: number; month: number; before: number }
-  | { kind: 'salary'; year: number; months: number[]; before: Record<string, number>; value: number }
+  | { kind: 'salary-delete'; pending?: boolean; year: number; month: number; before: number }
+  | {
+      kind: 'salary';
+      pending?: boolean;
+      beforePending?: Record<string, boolean>;
+      year: number;
+      months: number[];
+      before: Record<string, number>;
+      value: number;
+    }
   | {
       kind: 'categories';
       before: Category[];
@@ -68,7 +77,23 @@ function checkIncome(item: Income, categories: readonly string[]) {
   return { id, category, source, desc, year, month, value, received, ...(series ? { series } : {}) };
 }
 
-function checkIncomeList(incomes: Income[]) {
+function checkIncomeList(incomes: Income[], current: FinanceDocument) {
+  const salaries = new Set<string>();
+  const original = new Map((current.incomes ?? []).map((i) => [i.id, i]));
+  const moved = (i: Income) => {
+    const old = original.get(i.id);
+    return old?.category !== i.category || old.year !== i.year || old.month !== i.month;
+  };
+  for (const item of incomes) {
+    if (item.category === 'Salário' && !moved(item)) salaries.add(item.year + '-' + item.month);
+  }
+  for (const item of incomes) {
+    if (item.category !== 'Salário' || !moved(item)) continue;
+    const key = item.year + '-' + item.month;
+    if (current.salary[item.year]?.[item.month] > 0 || salaries.has(key))
+      throw new IncomeError('Já existe salário neste mês. Edite o existente ou selecione Outro salário.');
+    salaries.add(key);
+  }
   const ids = new Set<string>();
   const series = new Map<string, Set<number>>();
   for (const item of incomes) {
@@ -143,7 +168,7 @@ function sameCategories(a: Category[], b: Category[]) {
   );
 }
 
-const fields = ['year', 'month', 'catId', 'subcat', 'desc', 'value', 'movement', 'asset'] as const;
+const fields = ['year', 'month', 'catId', 'subcat', 'desc', 'value', 'movement', 'asset', 'pending'] as const;
 
 // Reaplica apenas a intenção do formulário. O Firestore pode repetir esta função.
 function prepareChange(
@@ -163,7 +188,7 @@ function prepareChange(
       }
       const validCategories = [...incomeDefaults, ...(current.incomeCategories ?? [])];
       const batch = change.items.map((item) => checkIncome(item, validCategories));
-      return checkIncomeList([...(current.incomes ?? []), ...batch]);
+      return checkIncomeList([...(current.incomes ?? []), ...batch], current);
     }
     case 'income-edit':
     case 'income-delete': {
@@ -178,25 +203,53 @@ function prepareChange(
       if (change.income.id !== before.id || change.income.series !== before.series)
         throw new FinanceConflict();
       const next = checkIncome(change.income, [...incomeDefaults, ...(current.incomeCategories ?? [])]);
-      return checkIncomeList(incomes.map((item) => (item.id === before.id ? next : item)));
+      return checkIncomeList(
+        incomes.map((item) => (item.id === before.id ? next : item)),
+        current,
+      );
     }
     case 'salary-delete': {
       const { year, month, before } = change;
-      if (current.salary[year]?.[month] !== before) throw new FinanceConflict();
+      if (
+        current.salary[year]?.[month] !== before ||
+        !!current.salaryPending?.[year]?.[month] !== !!change.pending
+      )
+        throw new FinanceConflict();
       const values = { ...current.salary[year] };
       delete values[month];
       const salary: FinanceDocument['salary'] = { ...current.salary, [year]: values };
       if (!Object.keys(values).length) delete salary[year];
-      return { salary };
+      if (!change.pending) return { salary };
+      const pending = { ...current.salaryPending?.[year] };
+      delete pending[month];
+      return { salary, salaryPending: { ...current.salaryPending, [year]: pending } };
     }
     case 'salary': {
       const values = { ...current.salary[change.year] };
+      const pending = { ...current.salaryPending?.[change.year] };
       for (const month of change.months) {
+        if (
+          !values[month] &&
+          current.incomes?.some(
+            (i) => i.category === 'Salário' && i.year === change.year && i.month === month,
+          )
+        )
+          throw new IncomeError(
+            'Já existe salário em Recebimentos nesse período. Edite o lançamento na lista.',
+          );
+        if (!!pending[month] !== !!change.beforePending?.[month]) throw new FinanceConflict();
+        if (change.pending && change.value > 0) pending[month] = true;
+        else delete pending[month];
         if (values[month] !== change.before[month] && values[month] !== change.value)
           throw new FinanceConflict();
         values[month] = change.value;
       }
-      return { salary: { ...current.salary, [change.year]: values } };
+      return {
+        salary: { ...current.salary, [change.year]: values },
+        ...(change.pending || current.salaryPending?.[change.year]
+          ? { salaryPending: { ...current.salaryPending, [change.year]: pending } }
+          : {}),
+      };
     }
     case 'categories': {
       if (!sameCategories(categories, change.before)) throw new FinanceConflict();
@@ -210,6 +263,42 @@ function prepareChange(
         return next;
       });
       return { categories: change.categories, ...(rename ? { entries: updated } : {}) };
+    }
+    case 'add-series': {
+      const { entry, ids, step } = change;
+      const taken = new Set(entries.map((e) => e.id));
+      if (
+        !entry.series ||
+        !linked(entry, categories) ||
+        ![1, 12].includes(step) ||
+        ids.length < 2 ||
+        ids.length > 120 ||
+        ids[0] !== entry.id ||
+        !Number.isInteger(entry.month) ||
+        entry.month < 0 ||
+        entry.month > 11 ||
+        !Number.isInteger(entry.year) ||
+        entry.year < 1 ||
+        !Number.isSafeInteger(Math.round(entry.value * 100) * ids.length) ||
+        Math.round(entry.value * 100) <= 0 ||
+        entry.movement === 'opening' ||
+        entry.movement === 'closing' ||
+        entries.some((e) => e.series === entry.series)
+      )
+        throw new FinanceConflict();
+      const batch = ids.map((id, i) => {
+        const key = entry.year * 12 + entry.month + i * step;
+        if (taken.has(id) || !Number.isSafeInteger(id) || key >= 120000) throw new FinanceConflict();
+        taken.add(id);
+        return {
+          ...entry,
+          id,
+          year: Math.floor(key / 12),
+          month: key % 12,
+          pending: i > 0 || !!entry.pending,
+        };
+      });
+      return changedEntries([...entries, ...batch]);
     }
     case 'add': {
       if (entries.some((e) => e.id === change.entry.id) || !linked(change.entry, categories))
@@ -245,6 +334,17 @@ function prepareChange(
         (latest.catId !== change.entry.catId || latest.subcat !== change.entry.subcat)
       )
         throw new FinanceConflict();
+      if (
+        merged.series &&
+        entries.some(
+          (e) =>
+            e.id !== merged.id &&
+            e.series === merged.series &&
+            e.year === merged.year &&
+            e.month === merged.month,
+        )
+      )
+        throw new IncomeError('Já existe uma ocorrência desta série no mês escolhido.');
       if (!linked(merged, categories)) throw new FinanceConflict();
       return changedEntries(entries.map((e) => (e.id === before.id ? merged : e)));
     }
@@ -331,7 +431,7 @@ function calculate(entries: Entry[], filter: string, through?: number, statement
   const names = new Map<string, string>();
   const selected = assetKey(filter);
   for (const e of entries) {
-    if (!e.movement) continue;
+    if (!e.movement || e.pending) continue;
     const key = assetKey(e.asset ?? '');
     if (!key) throw new InvestmentError('Informe o nome do investimento.');
     if (selected && key !== selected) continue;

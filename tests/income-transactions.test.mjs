@@ -126,3 +126,30 @@ test('Excluir um salário não apaga os demais meses nem substitui uma alteraç�
     salary: { 2026: { 0: 100, 1: 200 } },
   });
 });
+
+test('Situação do salário antigo por mês protege contra edição e exclusão desatualizadas', () => {
+  const change = { kind: 'salary', year: 2026, months: [0], value: 2500, before: { 0: 2500 }, pending: true };
+  const pending = save(legacy, change);
+  assert.equal(pending.salaryPending[2026][0], true);
+  assert.throws(() => save(pending, change), FinanceConflict);
+  const del = { kind: 'salary-delete', year: 2026, month: 0, before: 2500 };
+  assert.throws(() => save(pending, del), FinanceConflict);
+  assert.deepEqual(save(pending, { ...del, pending: true }).salaryPending[2026], {});
+  assert.deepEqual(
+    save(pending, { ...change, pending: false, beforePending: { 0: true } }).salaryPending[2026],
+    {},
+  );
+});
+test('Salário principal é único por mês inclusive em séries e pelo atalho anual', () => {
+  const item = { ...first, category: 'Salário', received: false };
+  const feb = { ...item, id: 'feb', month: 1 };
+  assert.throws(() => save(legacy, add(feb, item)), IncomeError);
+  const data = save(legacy, add(feb));
+  assert.throws(() => save(data, edit(feb, { month: 0 })), IncomeError);
+  assert.throws(
+    () => save(data, { kind: 'salary', year: 2026, months: [0, 1], value: 2500, before: { 0: 2500 } }),
+    IncomeError,
+  );
+  assert.equal(save(data, edit(feb, { received: true })).incomes[0].received, true);
+  assert.equal(save(data, add({ ...item, category: 'Outro salário' })).incomes.length, 2);
+});

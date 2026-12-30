@@ -11,7 +11,7 @@ import {
   incomeGroups,
   monthlyIncomeAverage,
   pendingAt,
-  salaryAt,
+  receivedSalary,
   sumMoney,
 } from '@/features/finance/calculations';
 import type { Category, FinanceDocument } from '@/types/domain';
@@ -27,7 +27,7 @@ export function AnnualTable({
 }) {
   const [table, setTable] = useState(false);
   const entries = MONTHS.map((_, i) => filteredEntries(data.entries, year, i));
-  const salary = MONTHS.map((_, i) => salaryAt(data.salary, year, i));
+  const salary = MONTHS.map((_, i) => receivedSalary(data, year, i));
   const received = MONTHS.map((_, i) => incomeAt(data, year, i));
   const pending = MONTHS.map((_, i) => pendingAt(data, year, i));
   const average = monthlyIncomeAverage(data, year);

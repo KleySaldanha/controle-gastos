@@ -15,18 +15,24 @@ Acompanhe quanto da renda já foi comprometida, para onde foi o dinheiro e quant
 ### Primeiro acesso e orçamento mensal
 
 1. Em **Criar conta**, informe nome, e-mail e senha. Se já tiver cadastro, entre com e-mail e senha. A tela de entrada também permite solicitar a recuperação da senha por e-mail.
-2. Em **Recebimentos**, escolha o ano e o mês. Se tiver salário, use **Definir salário**. A opção de aplicar ao ano repete o valor mensal nos 12 meses e pode substituir salários já cadastrados. Para alterar só um mês, selecione esse mês antes de editar.
+2. Em **Recebimentos**, escolha o ano e o mês. Se tiver salário, use **Definir salário**. A opção de aplicar ao ano repete o valor e a situação nos 12 meses e pode substituir salários já cadastrados. Para alterar só um mês, selecione esse mês antes de editar.
 3. Use **Novo lançamento** ou o botão **+** no celular. Escolha **Recebimento**, **Despesa** ou **Investimento** e preencha os campos do formulário. Confira mês e valor em reais antes de salvar. A descrição é opcional.
 4. Em **Mais recentes**, use **Ver todos** para pesquisar. O lápis edita e a lixeira solicita confirmação. Se outra aba tiver alterado o mesmo registro, revise os dados atuais antes de confirmar.
 5. Compare períodos no painel ou escolha todos os meses para somar o ano. O botão do olho oculta valores e o botão de tema alterna entre claro e escuro.
 
-### Recebimentos
+### Lançamentos recorrentes
+
+Em **Novo lançamento**, escolha **Despesa** ou **Investimento**. Selecione **Mensal** ou **Anual** em **Repetição** e informe o mês e o ano limite. Confira a quantidade e o total antes de salvar. O valor informado se repete integralmente por ocorrência, até 120 vezes.
+
+A situação escolhida vale para a primeira ocorrência. As próximas ficam em **Lançamentos previstos** no painel do período. Para confirmar, edite a ocorrência, escolha **Realizado** e salve. Só então ela passa a afetar os totais. Editar ou excluir uma ocorrência preserva as demais. Aplicações e resgates aceitam repetição. Saldos iniciais e fechamentos são individuais.
+
+## Recebimentos
 
 No painel, toque no valor de **Recebimentos** para abrir as entradas do período. A tela também está no menu lateral e em **Mais → Recebimentos** no celular.
 
 ![Resumo dos recebimentos, com salário, trabalho extra e aluguel previsto](docs/imagens/recebimentos.png)
 
-1. O salário principal já cadastrado continua sendo contabilizado automaticamente. Você pode editá-lo, repetir o valor nos 12 meses ou excluir apenas o mês selecionado. Não o registre de novo em **Outro salário**.
+1. Em **Novo recebimento → Salário**, escolha **Previsto** ou **Recebido**. Use **Outro salário** para uma segunda fonte no mesmo mês. Salários antigos começam como recebidos. Na lista, use **Voltar para previsto** ou **Marcar como recebido** para alterar apenas aquele mês. Você pode editá-lo, repetir o valor nos 12 meses ou excluir apenas o mês selecionado. Não o registre de novo em **Outro salário**.
 2. Use **Novo recebimento** para inserir cada renda adicional, mesmo em um mês sem salário. Informe categoria, fonte pagadora, valor, mês e ano. A descrição é opcional. Em **Gerenciar categorias**, crie ou renomeie suas próprias categorias. Itens em uso não podem ser excluídos.
 3. Escolha **Recebido** se o dinheiro já entrou ou **Previsto** se ainda estiver esperando. Valores previstos aparecem em **A receber** e ficam fora do saldo. Use **Marcar como recebido** para confirmar a entrada ou **Voltar para previsto** para desfazer essa confirmação.
 4. Para uma série mensal ou anual, defina o mês e o ano limite. A prévia mostra a quantidade e o valor total. São até 120 ocorrências por série. A situação escolhida vale para a primeira, e as demais ficam previstas. Edições e exclusões afetam só a ocorrência selecionada.
@@ -177,6 +183,7 @@ O UID vem do Firebase Authentication. O Firestore guarda dois documentos por usu
 | Documento ou campo | Estrutura e finalidade |
 | --- | --- |
 | `users/{uid}` | `name`, `email`, `role`, `active` e `createdAt`. Nas regras, a ausência de papel equivale a usuário comum e a ausência de situação equivale a ativo. |
+| `data/{uid}.salaryPending` | Situação do salário do atalho por ano e mês. Ausência indica recebido. |
 | `data/{uid}.salary` | Mapa de ano e mês para salário mensal em reais. Janeiro é `0`, dezembro é `11`. O filtro `-1` representa o ano inteiro somente na interface. |
 | `data/{uid}.incomes` | Lista opcional de entradas adicionais com `id`, `category`, `source`, `desc`, `year`, `month`, `value`, `received` e `series` opcional. Cada ocorrência tem seu próprio ID. O lote é gravado em uma transação. |
 | `data/{uid}.incomeCategories` | Nomes das categorias personalizadas de entrada. Renomear atualiza as referências. Documentos antigos sem esses campos continuam válidos. |

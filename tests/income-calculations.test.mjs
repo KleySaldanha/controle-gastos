@@ -7,6 +7,8 @@ import {
   incomeGroups,
   sumMoney,
   salaryAt,
+  receivedSalary,
+  baseSalary,
   percentLabel,
   expenseTotal,
   filteredEntries,
@@ -106,4 +108,25 @@ test('Média mensal considera meses decorridos, inclusive sem renda, e exclui me
   assert.deepEqual(monthlyIncomeAverage(data, 2026, new Date(2026, 2, 15)), { count: 3, value: 500 });
   assert.deepEqual(monthlyIncomeAverage(data, 2026, new Date(2027, 0, 1)), { count: 12, value: 166.67 });
   assert.equal(monthlyIncomeAverage(data, 2026, new Date(2025, 11, 31)), null);
+});
+
+test('Salários previstos ficam fora do saldo e os recebidos aparecem uma vez no ano', () => {
+  const data = {
+    salary: { 2026: { 0: 3000, 1: 3200 } },
+    salaryPending: { 2026: { 1: true } },
+    incomes: [true, false].map((received, i) => ({
+      ...extra,
+      category: 'Salário',
+      year: 2026,
+      month: i + 2,
+      value: 3400.25,
+      received,
+    })),
+  };
+  assert.equal(baseSalary(data, 2026, -1), 3000);
+  assert.equal(receivedSalary(data, 2026, -1), 6400.25);
+  assert.equal(incomeAt(data, 2026, -1), 6400.25);
+  assert.equal(incomeAt(data, 2026, 1), 0);
+  assert.equal(pendingAt(data, 2026, -1), 6600.25);
+  assert.deepEqual(incomeGroups(data, 2026, 'category'), []);
 });

@@ -211,6 +211,20 @@ function Screen({ uid }: { uid: string }) {
       open={open}
     />
   );
+  const planned = data.entries
+    .filter((e) => e.pending && e.year === year && (month === -1 || e.month === month))
+    .sort((a, b) => a.month - b.month);
+  const plannedList = (items: Entry[]) =>
+    items.length > 0 && (
+      <section className="card">
+        <h2>Lançamentos previstos ({items.length})</h2>
+        <p className="hint">
+          Edite a situação para Realizado quando confirmar o lançamento. Até lá, ele fica fora do saldo e da
+          carteira.
+        </p>
+        {items.map(renderEntry)}
+      </section>
+    );
   const expenseCount = entries.filter((e) => cats.some((c) => c.id === e.catId && c.isExpense)).length;
   const portions = cats.map((cat) => ({ cat, total: categoryTotal(entries, cat.id) }));
   const allocated = sumMoney(portions.map((p) => p.total));
@@ -233,13 +247,16 @@ function Screen({ uid }: { uid: string }) {
       ) : view === 'recebimentos' ? (
         <Receipts key={year + '-' + month} data={data} year={year} month={month} open={open} />
       ) : view === 'investimentos' ? (
-        <Portfolio
-          entries={data.entries}
-          year={year}
-          categories={cats}
-          open={open}
-          renderEntry={renderEntry}
-        />
+        <>
+          {plannedList(planned.filter((e) => e.movement))}
+          <Portfolio
+            entries={data.entries.filter((e) => !e.pending)}
+            year={year}
+            categories={cats}
+            open={open}
+            renderEntry={renderEntry}
+          />
+        </>
       ) : view === 'anual' ? (
         <AnnualTable data={data} categories={cats} year={year} />
       ) : view === 'graficos' ? (
@@ -298,7 +315,8 @@ function Screen({ uid }: { uid: string }) {
           >
             Ir aos lançamentos <ArrowRight />
           </a>
-          {!entries.length && (
+          {!hidden && plannedList(planned)}
+          {!entries.length && !planned.length && (
             <section className="card empty">
               <ReceiptText />
               <h2>Nenhuma despesa ou aplicação em {label(month, year)}</h2>
@@ -308,7 +326,11 @@ function Screen({ uid }: { uid: string }) {
                   : 'Registre uma entrada ou seu primeiro gasto.'}
               </p>
               <div className="row">
-                {!salary && salaryButton}
+                {!salary &&
+                  !data.incomes?.some(
+                    (i) => i.category === 'Salário' && i.year === year && (month === -1 || i.month === month),
+                  ) &&
+                  salaryButton}
                 <button className="subtle" onClick={() => open({ kind: 'income' })}>
                   Novo recebimento
                 </button>
@@ -586,6 +608,8 @@ function EntryRow({
               ? entry.subcat
               : cat?.name}{' '}
           · {MONTHS[entry.month]}
+          {entry.series && ' · Recorrente'}
+          {entry.pending && ' · Previsto'}
         </small>
       </div>
       <strong>{amount}</strong>

@@ -14,17 +14,26 @@ import {
 } from 'lucide-react';
 import { Dialog, Actions } from '@/features/ui/controls';
 import { MONTHS } from '@/features/finance/constants';
-import { salaryAt, currency, incomeAt, pendingAt, sumMoney } from '@/features/finance/calculations';
+import {
+  receivedSalary,
+  salaryAt,
+  currency,
+  incomeAt,
+  pendingAt,
+  sumMoney,
+} from '@/features/finance/calculations';
 import type { useFinance } from '@/features/finance/use-finance';
 import type { FinanceDocument, Income } from '@/types/domain';
 import type { Editor } from './editors';
 import styles from './receipts.module.css';
 
+type SalaryItem = Pick<Income, 'year' | 'month' | 'value' | 'source' | 'received'>;
 export type Action =
   | Editor
   | { kind: 'choose' }
   | { kind: 'income'; item?: Income }
-  | { kind: 'remove-salary'; item: Pick<Income, 'year' | 'month' | 'value' | 'source'> }
+  | { kind: 'remove-salary'; item: SalaryItem }
+  | { kind: 'toggle-salary'; item: SalaryItem }
   | { kind: 'remove-income' | 'toggle-income'; item: Income };
 type Open = (action: Action) => void;
 
@@ -77,13 +86,13 @@ export function ReceiptConfirmation({
   saved,
 }: {
   finance: ReturnType<typeof useFinance>;
-  action: Extract<Action, { kind: 'remove-salary' | 'remove-income' | 'toggle-income' }>;
+  action: Extract<Action, { kind: 'remove-salary' | 'toggle-salary' | 'remove-income' | 'toggle-income' }>;
   close: () => void;
   saved: () => void;
 }) {
   const { persist } = finance;
   const { item } = action;
-  const remove = action.kind !== 'toggle-income';
+  const remove = action.kind !== 'toggle-income' && action.kind !== 'toggle-salary';
   const verb = remove ? 'Excluir' : action.item.received ? 'Voltar para previsto' : 'Marcar como recebido';
   return (
     <Dialog title={verb + '?'} close={close} busy={persist.isPending}>
@@ -93,14 +102,30 @@ export function ReceiptConfirmation({
           if (persist.isPending) return;
           persist.mutate(
             action.kind === 'remove-salary'
-              ? { kind: 'salary-delete', before: item.value, month: item.month, year: item.year }
-              : remove
-                ? { kind: 'income-delete', before: action.item }
-                : {
-                    kind: 'income-edit',
-                    before: action.item,
-                    income: { ...action.item, received: !action.item.received },
-                  },
+              ? {
+                  kind: 'salary-delete',
+                  pending: !item.received,
+                  before: item.value,
+                  month: item.month,
+                  year: item.year,
+                }
+              : action.kind === 'toggle-salary'
+                ? {
+                    kind: 'salary',
+                    year: item.year,
+                    months: [item.month],
+                    value: item.value,
+                    before: { [item.month]: item.value },
+                    beforePending: { [item.month]: !item.received },
+                    pending: item.received,
+                  }
+                : remove && action.kind === 'remove-income'
+                  ? { kind: 'income-delete', before: action.item }
+                  : {
+                      kind: 'income-edit',
+                      before: action.item,
+                      income: { ...action.item, received: !action.item.received },
+                    },
             { onSuccess: saved },
           );
         }}
@@ -150,7 +175,7 @@ export function Receipts({
   const [filter, setFilter] = useState('all');
   const received = incomeAt(data, year, month),
     pending = pendingAt(data, year, month),
-    salary = salaryAt(data.salary, year, month);
+    salary = receivedSalary(data, year, month);
   const matches = (s: string) =>
     s.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR'));
   const incomes = (data.incomes ?? []).filter((i) => i.year === year && (month === -1 || i.month === month));
@@ -169,9 +194,9 @@ export function Receipts({
     })),
     ...salaries.map((s) => ({
       ...s,
-      received: true,
+      received: !data.salaryPending?.[year]?.[s.month],
       source: 'Salário',
-      category: 'Salário principal',
+      category: 'Salário',
       desc: '',
       item: null,
     })),
@@ -190,7 +215,7 @@ export function Receipts({
           <strong>{currency(received)}</strong>
         </div>
         <div>
-          <small>Salário</small>
+          <small>Salário recebido</small>
           <strong>{currency(salary)}</strong>
         </div>
         <div>
@@ -206,13 +231,15 @@ export function Receipts({
         <div className={styles.head}>
           <div>
             <h2>Entradas de {month < 0 ? year : MONTHS[month].toLowerCase() + ' de ' + year}</h2>
-            <p className="hint">Somente o salário e os valores recebidos entram no saldo disponível.</p>
+            <p className="hint">Somente os valores recebidos entram no saldo disponível.</p>
           </div>
           <div className={styles.actions}>
-            <button className="subtle" onClick={() => open({ kind: 'salary' })}>
-              <Pencil />
-              {salary ? 'Editar salário' : 'Definir salário'}
-            </button>
+            {!incomes.some((i) => i.category === 'Salário') && (
+              <button className="subtle" onClick={() => open({ kind: 'salary' })}>
+                <Pencil />
+                {salaries.length ? 'Editar salário' : 'Definir salário'}
+              </button>
+            )}
             <button className="primary" onClick={() => open({ kind: 'income' })}>
               <Plus />
               Novo recebimento
@@ -263,12 +290,19 @@ export function Receipts({
               </small>
             </div>
             <div className={styles.actions}>
-              {item && (
-                <button className="subtle" onClick={() => open({ kind: 'toggle-income', item })}>
-                  {received ? <Undo2 /> : <Check />}
-                  {received ? 'Voltar para previsto' : 'Marcar como recebido'}
-                </button>
-              )}
+              <button
+                className="subtle"
+                onClick={() =>
+                  open(
+                    item
+                      ? { kind: 'toggle-income', item }
+                      : { kind: 'toggle-salary', item: { source, month: m, year, value, received } },
+                  )
+                }
+              >
+                {received ? <Undo2 /> : <Check />}
+                {received ? 'Voltar para previsto' : 'Marcar como recebido'}
+              </button>
               <button
                 className="icon"
                 aria-label={'Editar ' + source + ' em ' + MONTHS[m]}
@@ -283,7 +317,7 @@ export function Receipts({
                   open(
                     item
                       ? { kind: 'remove-income', item }
-                      : { kind: 'remove-salary', item: { source, month: m, year, value } },
+                      : { kind: 'remove-salary', item: { source, month: m, year, value, received } },
                   )
                 }
               >

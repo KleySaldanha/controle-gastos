@@ -23,6 +23,7 @@ export const INCOME_CATEGORIES: string[] = [
   'Férias',
   'Participação nos lucros',
   'Dividendos e juros',
+  'Salário',
   'Outro salário',
   'Outros',
 ];

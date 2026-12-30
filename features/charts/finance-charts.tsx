@@ -9,7 +9,8 @@ import {
   expenseTotal,
   filteredEntries,
   percentLabel,
-  salaryAt,
+  baseSalary,
+  receivedSalary,
   incomeAt,
   pendingAt,
   incomeGroups,
@@ -137,13 +138,13 @@ export function FinanceCharts({
     orange = dark ? '#ffa57e' : '#c54b24',
     blue = dark ? '#87bffa' : '#285bb4';
   const monthly = MONTHS.map((_, i) => filteredEntries(data.entries, year, i));
-  const salary = MONTHS.map((_, i) => salaryAt(data.salary, year, i));
+  const salary = MONTHS.map((_, i) => receivedSalary(data, year, i));
   const received = MONTHS.map((_, i) => incomeAt(data, year, i));
   const pending = MONTHS.map((_, i) => pendingAt(data, year, i));
   const totalIncome = incomeAt(data, year, month);
   const average = monthlyIncomeAverage(data, year);
   const sources = [
-    { name: 'Salário mensal', value: salaryAt(data.salary, year, month), color: green },
+    { name: 'Salário mensal', value: baseSalary(data, year, month), color: green },
     ...incomeGroups(data, year, 'source').map(({ name, values }) => ({
       name,
       value: month === -1 ? sumMoney(values) : values[month],

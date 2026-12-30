@@ -8,6 +8,7 @@ export function sumMoney(values: number[]) {
 export function filteredEntries(entries: Entry[], year: number, month: number) {
   return entries.filter(
     (entry) =>
+      !entry.pending &&
       (!entry.movement || entry.movement === 'deposit') &&
       entry.year === year &&
       (month === -1 || entry.month === month),
@@ -26,19 +27,33 @@ function otherIncome(data: FinanceDocument, year: number, month: number, receive
   return sumMoney(matches.map((item) => item.value));
 }
 
-// Salários mantêm a regra original. Só recebimentos confirmados entram no saldo.
+export function baseSalary(data: FinanceDocument, year: number, month: number, pending = false) {
+  const values = Object.entries(data.salary[year] ?? {}).filter(
+    ([m]) => (month === -1 || Number(m) === month) && !!data.salaryPending?.[year]?.[m] === pending,
+  );
+  return sumMoney(values.map(([, value]) => value));
+}
+
+export function receivedSalary(data: FinanceDocument, year: number, month: number) {
+  const salaries = (data.incomes ?? []).filter(
+    (i) => i.category === 'Salário' && i.received && i.year === year && (month === -1 || i.month === month),
+  );
+  return sumMoney([baseSalary(data, year, month), ...salaries.map((i) => i.value)]);
+}
+
 export function incomeAt(data: FinanceDocument, year: number, month: number) {
-  return sumMoney([salaryAt(data.salary, year, month), otherIncome(data, year, month, true)]);
+  return sumMoney([baseSalary(data, year, month), otherIncome(data, year, month, true)]);
 }
 
 export function pendingAt(data: FinanceDocument, year: number, month: number) {
-  return otherIncome(data, year, month, false);
+  return sumMoney([baseSalary(data, year, month, true), otherIncome(data, year, month, false)]);
 }
 
 export function incomeGroups(data: FinanceDocument, year: number, field: 'category' | 'source') {
   const groups = new Map<string, { name: string; values: number[] }>();
   for (const item of data.incomes ?? []) {
-    if (!item.received || item.year !== year) continue;
+    if (!item.received || item.year !== year || (field === 'category' && item.category === 'Salário'))
+      continue;
     const name =
       item[field].trim().replace(/\s+/g, ' ') ||
       (field === 'category' ? 'Sem categoria' : 'Sem fonte informada');
